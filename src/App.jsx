@@ -19,6 +19,7 @@ const SharpeningSessions = lazy(() => import('./pages/SharpeningSessions'))
 const ContentPipeline = lazy(() => import('./pages/ContentPipeline'))
 const ProofVault = lazy(() => import('./pages/ProofVault'))
 const TrainingDashboard = lazy(() => import('./pages/TrainingDashboard'))
+const GiftCards = lazy(() => import('./pages/GiftCards'))
 const Invoices = lazy(() => import('./pages/Invoices'))
 const Referrals = lazy(() => import('./pages/Referrals'))
 const Rewards = lazy(() => import('./pages/Rewards'))
@@ -65,6 +66,7 @@ export default function App() {
       <Route path="/content" element={<ProtectedLayout><ContentPipeline /></ProtectedLayout>} />
       <Route path="/proof" element={<ProtectedLayout><ProofVault /></ProtectedLayout>} />
       <Route path="/training" element={<ProtectedLayout><TrainingDashboard /></ProtectedLayout>} />
+      <Route path="/gift-cards" element={<ProtectedLayout><GiftCards /></ProtectedLayout>} />
       <Route path="/invoices" element={<ProtectedLayout><Invoices /></ProtectedLayout>} />
       <Route path="/referrals" element={<ProtectedLayout><Referrals /></ProtectedLayout>} />
       <Route path="/rewards" element={<ProtectedLayout><Rewards /></ProtectedLayout>} />

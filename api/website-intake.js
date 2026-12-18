@@ -164,7 +164,7 @@ export async function database() {
   return getFirestore()
 }
 
-async function findCustomer(db, phone, email, sessionId) {
+export async function findCustomer(db, phone, email, sessionId) {
   if (phone) {
     const byPhone = await db.collection('customers').where('normalizedPhone', '==', phone).limit(1).get()
     if (!byPhone.empty) return byPhone.docs[0].ref
