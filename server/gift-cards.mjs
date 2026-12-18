@@ -24,6 +24,14 @@ export function configured(env = process.env) {
     && Boolean(env.STRIPE_WEBHOOK_SECRET && env.RESEND_API_KEY)
     && (!testMode(env) || env.GIFT_CARD_TEST_MODE === 'true')
 }
+function siteOrigin(env = process.env) {
+  // Never allow a customer to select the destination of checkout or redemption links.
+  if (testMode(env) && env.GIFT_CARD_TEST_MODE === 'true' && env.GIFT_CARD_TEST_SITE_URL) {
+    const u = new URL(env.GIFT_CARD_TEST_SITE_URL)
+    if (u.protocol === 'https:' && u.hostname.endsWith('-smaffit285-sys-projects.vercel.app')) return u.origin
+  }
+  return SITE
+}
 export function gateway() { if (!process.env.STRIPE_SECRET_KEY) throw new GiftError('Checkout is not yet available.', 503); return new Stripe(process.env.STRIPE_SECRET_KEY, { maxNetworkRetries: 2, timeout: 10000 }) }
 export function collections(db, test = testMode()) {
   const prefix = test ? 'sandboxGift' : 'gift'
@@ -44,8 +52,8 @@ export function checkoutParams(order, statusSecret) {
   return { mode:'payment', integration_identifier:'mkg_gifts_kswfgqnj', adaptive_pricing:{enabled:false}, customer_email:order.email, client_reference_id:order.orderId,
     metadata:{mkg_gift_order:order.orderId, mkg_campaign:PROMO}, payment_intent_data:{metadata:{mkg_gift_order:order.orderId,mkg_campaign:PROMO}},
     line_items:[{price_data:{currency:'usd',unit_amount:PRICE,product_data:{name:'Miami Knife Guy — $150 sharpening gift card',description:'Christmas offer: $50 bonus sharpening value per card'}},quantity:order.quantity}],
-    success_url:`${SITE}/gift-cards/success/#order=${order.orderId}&key=${statusSecret}`,
-    cancel_url:`${SITE}/gift-cards/?cancelled=1`, expires_at:order.expiresAt,
+    success_url:`${siteOrigin()}/gift-cards/success/#order=${order.orderId}&key=${statusSecret}`,
+    cancel_url:`${siteOrigin()}/gift-cards/?cancelled=1`, expires_at:order.expiresAt,
   }
 }
 const privateDetails = o => ({quantity:o.quantity, amountPaidCents:o.quantity*PRICE, sharpeningValueCents:o.quantity*VALUE, campaign:PROMO, orderId:o.orderId})
@@ -84,10 +92,30 @@ export async function createCheckout(db, stripe, raw, now = Date.now()) {
     throw new GiftError('This checkout is no longer open. Start a new order.',409)
   }
   // The stable Stripe idempotency key handles lost responses; never issue a card here.
-  const session = await stripe.checkout.sessions.create(checkoutParams(order,raw.statusSecret),{idempotencyKey:`mkg-gift-${order.orderId}`})
+  let session
+  try { session = await stripe.checkout.sessions.create(checkoutParams(order,raw.statusSecret),{idempotencyKey:`mkg-gift-${order.orderId}`}) }
+  catch (error) {
+    // Only a definite validation/authorization rejection can safely release a reservation.
+    // Network failures and idempotency conflicts could mean Stripe did create a session.
+    if (['StripeInvalidRequestError','StripeAuthenticationError','StripePermissionError'].includes(error?.type) && error?.code !== 'idempotency_key_in_use') {
+      await releaseUncreatedOrder(db,order)
+      throw new GiftError('Checkout could not open. Start a new order or contact MKG.',503)
+    }
+    throw error
+  }
   await ref.set({stripeSessionId:session.id,checkoutCreatedAt:FieldValue.serverTimestamp()},{merge:true})
   if (!session.url) throw new GiftError('Checkout could not open. Try again.',503)
   return {url:session.url}
+}
+async function releaseUncreatedOrder(db, order) {
+  const {orders,limits}=collections(db),ref=orders.doc(order.orderId)
+  await db.runTransaction(async tx=>{
+    const o=(await tx.get(ref)).data();if(!o||o.status!=='reserved'||o.stripeSessionId)return
+    const refs=o.limitKeys.map(k=>limits.doc(k)),counts=await Promise.all(refs.map(r=>tx.get(r)))
+    refs.forEach((r,i)=>tx.set(r,{reserved:Math.max(0,(counts[i].data()?.reserved||0)-o.quantity)},{merge:true}))
+    tx.update(ref,{status:'checkout_error',expiredAt:FieldValue.serverTimestamp()})
+    if(o.customerId)tx.set(db.collection('customerEvents').doc(`gift-order:${o.orderId}`),{details:{...privateDetails(o),amountPaidCents:0,status:'checkout_error'}},{merge:true})
+  })
 }
 export function validPaidSession(o, s, isTest = testMode()) {
   return Boolean(o && s && s.livemode === !isTest && s.mode === 'payment' && s.status === 'complete' && s.payment_status === 'paid' && s.currency === 'usd'
@@ -112,13 +140,26 @@ export async function fulfillPaid(db, stripe, sessionId) {
   if(!uuid.test(id||'') || session.metadata?.mkg_campaign!==PROMO) return {ignored:true}
   if(session.payment_status!=='paid') return {pending:true}
   const {orders,cards,limits}=collections(db), ref=orders.doc(id)
+  const paymentIntentId=typeof session.payment_intent==='string'?session.payment_intent:session.payment_intent?.id
+  if(!paymentIntentId)throw new Error('Gift payment intent missing')
+  const intent=await stripe.paymentIntents.retrieve(paymentIntentId,{expand:['latest_charge']})
+  const charge=intent.latest_charge
+  // A refund/dispute may have arrived before the checkout event. Never issue a spendable card in that case.
+  const paymentNeedsReview=Boolean(!charge||typeof charge==='string'||charge.refunded||charge.disputed||charge.amount_refunded>0||intent.status!=='succeeded')
   const generated=Array.from({length:LIMIT},()=>randomBytes(24).toString('hex'))
   const order=await db.runTransaction(async tx=>{
     const snap=await tx.get(ref); if(!snap.exists)throw new Error('Gift order missing')
     const o=snap.data(); if(!validPaidSession(o,session))throw new Error('Gift payment did not match order')
-    if(o.status==='paid')return o
+    if(o.status==='review')return {...o,ignored:true}
+    if(o.status==='paid')return paymentNeedsReview?{...o,ignored:true}:o
     if(o.status!=='reserved')throw new Error('Gift payment requires owner review')
     const refs=o.limitKeys.map(k=>limits.doc(k)), counts=await Promise.all(refs.map(r=>tx.get(r)))
+    if(paymentNeedsReview){
+      refs.forEach((r,i)=>tx.set(r,{reserved:Math.max(0,(counts[i].data()?.reserved||0)-o.quantity)},{merge:true}))
+      tx.update(ref,{status:'review',paymentIntentId,reviewReason:'payment_requires_review',reviewAt:FieldValue.serverTimestamp()})
+      if(o.customerId)tx.set(db.collection('leadAlerts').doc(`gift-review:${id}`),{alertType:'gift_card_payment_review',status:'new',customerId:o.customerId,source:'stripe',serviceType:'gift_card',createdAt:FieldValue.serverTimestamp()},{merge:true})
+      return {...o,ignored:true}
+    }
     if(counts.some(s=>(s.data()?.purchased||0)+o.quantity>LIMIT))throw new Error('Gift quantity requires owner review')
     const cardIds=generated.slice(0,o.quantity).map(hash)
     cardIds.forEach((cardId,i)=>tx.create(cards.doc(cardId),{orderId:id,code:generated[i],displayCode:generated[i].slice(-8).toUpperCase(),faceCents:VALUE,balanceCents:VALUE,status:'active',deliveryStatus:'pending',createdAt:FieldValue.serverTimestamp(),index:i+1}))
@@ -133,10 +174,11 @@ export async function fulfillPaid(db, stripe, sessionId) {
     }
     return {...o,...paid}
   })
+  if(order.ignored)return {ignored:true}
   await deliverOrder(db,order)
   return {paid:true}
 }
-export const cardLink = code => `${SITE}/gift-cards/redeem/#card=${code}`
+export const cardLink = code => `${siteOrigin()}/gift-cards/redeem/#card=${code}`
 export async function cardEmail(order, card) {
   const link=cardLink(card.code), name=order.recipientName||'', test=testMode(), qr=await QRCode.toBuffer(link,{type:'png',width:360,margin:4,errorCorrectionLevel:'M'})
   const greeting=name?`For ${escape(name)}`:'A gift for you'
@@ -168,7 +210,7 @@ export async function deliverOrder(db,o,{resend=false}={}){
   if(o.customerId) await db.collection('leadAlerts').doc(`gift-paid:${o.orderId}`).set({notificationStatus:failed?'failed':'sent'},{merge:true})
   if(failed)throw new Error('One or more gift card emails need retry')
 }
-export function tokenMatches(o,token){ if(!o||!secret.test(token||''))return false;return timingSafeEqual(Buffer.from(o.statusHash,'hex'),Buffer.from(hash(token),'hex')) }
+export function tokenMatches(o,token){ if(!o||!secret.test(token||'')||!(/^[0-9a-f]{64}$/i.test(o.statusHash||'')))return false;return timingSafeEqual(Buffer.from(o.statusHash,'hex'),Buffer.from(hash(token),'hex')) }
 export async function checkOrder(db,stripe,id,key){
   if(!uuid.test(id||''))throw new GiftError('Order not found.',404)
   const ref=collections(db).orders.doc(id);let o=(await ref.get()).data();if(!tokenMatches(o,key))throw new GiftError('Order not found.',404)
