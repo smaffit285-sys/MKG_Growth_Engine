@@ -1,6 +1,9 @@
 import process from 'node:process'
+import { Buffer } from 'node:buffer'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { CHUNK_BYTES, loadPhotoChunk, storePhotoChunk, validatePhotoChunk } from '../server/website-photos.mjs'
+import { createWebsitePhotoHandler } from '../api/website-photo.js'
 import { createWebsiteIntakeHandler, formatLeadEmail, normalizePhone, sanitize, sendLeadNotification } from '../api/website-intake.js'
 
 test('normalizes US phone numbers for CRM matching', () => {
@@ -89,12 +92,13 @@ function mockDatabase() {
     },
     async runTransaction(callback) {
       const writes = [];
-      await callback({
+      const result = await callback({
         get: ref => ref.get(),
         set: (ref, value) => writes.push([ref.path, value]),
         create: (ref, value) => writes.push([ref.path, value]),
       });
       for (const [path, value] of writes) rows.set(path, value);
+      return result;
     },
   }; return { database, rows };
 }
@@ -118,3 +122,53 @@ test('untrusted website intake is rejected before any database read', async () =
   const res = mockResponse(); await handler({ method: 'POST', headers: {} }, res);
   assert.equal(res.statusCode, 401); assert.equal(read, false);
 });
+
+
+test('original image chunks are saved privately, bound to the event, and reconstructed exactly', async () => {
+  const { database, rows } = mockDatabase()
+  const bytes=Buffer.alloc(CHUNK_BYTES+27, 0xab)
+  Buffer.from([255,216,255]).copy(bytes)
+  const eventId='chat:photo-contract-test', sessionId='session:photo-contract-test'
+  const meta={action:'photo_chunk',eventId,sessionId,slot:0,totalBytes:bytes.length,mediaType:'image/jpeg',name:'knife.jpg'}
+  const chunk=index=>({...meta,index,data:bytes.subarray(index*CHUNK_BYTES,(index+1)*CHUNK_BYTES).toString('base64')})
+  const first=await storePhotoChunk(database,chunk(0))
+  assert.equal(first.complete,false)
+  const last=await storePhotoChunk(database,chunk(1))
+  assert.equal(last.complete,true)
+  assert.equal((await storePhotoChunk(database,chunk(1))).photoId,last.photoId)
+  assert.throws(()=>validatePhotoChunk({...chunk(0),mediaType:'image/png'}))
+  assert.equal(await loadPhotoChunk(database,eventId,last.photoId,0),null,'unlinked bytes are not retrievable')
+  const handler=createWebsiteIntakeHandler({getDatabase:async()=>database,verifyToken:async()=>{},notify:async()=>({sent:false})})
+  const body={eventId,eventType:'chat_turn',source:'website_chatbot',sessionId,details:{customerMessage:'Photo review'},photoSlots:[0]}
+  const res=mockResponse()
+  await handler({method:'POST',headers:{authorization:'Bearer test'},body},res)
+  assert.equal(res.statusCode,200)
+  assert.equal(res.body.savedPhotos,1)
+  const attached=rows.get('customerEvents/'+eventId).attachments[0]
+  assert.equal(attached.id,last.photoId)
+  assert.equal(attached.size,bytes.length)
+  assert.equal(attached.chunks,2)
+  assert.equal(attached.name,'knife.jpg')
+  assert.equal(rows.get('customerEvents/'+eventId).details.data,undefined)
+  const found=Buffer.concat([(await loadPhotoChunk(database,eventId,last.photoId,0)).bytes,(await loadPhotoChunk(database,eventId,last.photoId,1)).bytes])
+  assert.deepEqual(found,bytes)
+  const duplicate=mockResponse()
+  await handler({method:'POST',headers:{authorization:'Bearer test'},body},duplicate)
+  assert.equal(duplicate.body.savedPhotos,1)
+  assert.equal(duplicate.body.duplicate,true)
+  const other=mockResponse()
+  await handler({method:'POST',headers:{authorization:'Bearer test'},body:{...body,eventId:'chat:unrelated-event'}},other)
+  assert.equal(other.statusCode,422)
+})
+
+test('photo retrieval requires a valid owner/admin role before access', async () => {
+  const { database, rows }=mockDatabase()
+  rows.set('staffUsers/staff',{role:'staff'})
+  const handler=createWebsitePhotoHandler({getDatabase:async()=>database,verifyToken:async()=>({uid:'staff'})})
+  const anon=mockResponse()
+  await handler({method:'GET',headers:{},query:{}},anon)
+  assert.equal(anon.statusCode,401)
+  const staff=mockResponse()
+  await handler({method:'GET',headers:{authorization:'Bearer test'},query:{}},staff)
+  assert.equal(staff.statusCode,403)
+})

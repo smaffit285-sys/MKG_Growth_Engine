@@ -16,6 +16,7 @@ import { db } from '../lib/firebase'
 import { COLLECTIONS } from '../lib/schema'
 import { contactDisplayName, customerDisplayName } from '../lib/serviceMath'
 import { BRAND } from '../lib/brand'
+import WebsitePhoto from '../components/WebsitePhoto'
 
 const TABS = ['Overview', 'Activity', 'Services', 'Invoices', 'Referrals', 'Rewards']
 
@@ -276,6 +277,9 @@ function ActivityList({ events }) {
             </div>
             <p className="text-zinc-400 text-sm">{event.serviceType || 'General'} · {event.source || 'Unknown source'}</p>
             {summary && <p className="text-zinc-300 text-sm whitespace-pre-wrap line-clamp-4">{String(summary)}</p>}
+            {details.assistantReply && <details className="mt-2 text-sm text-zinc-300"><summary className="cursor-pointer text-orange-400">Assistant assessment</summary><p className="whitespace-pre-wrap mt-2">{details.assistantReply}</p></details>}
+            {Array.isArray(event.attachments) && event.attachments.length > 0 && <div className="mt-3 space-y-2"><p className="text-sm font-medium text-white">{event.attachments.length} customer photo(s)</p><div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{event.attachments.map(photo => <WebsitePhoto key={photo.id} eventId={event.id} photo={photo} />)}</div></div>}
+            {!event.attachments?.length && Array.isArray(details.photos) && details.photos.length > 0 && <p className="text-zinc-500 text-xs mt-2">{details.photos.length} photo(s) referenced; original files were not saved.</p>}
             {campaign && <p className="text-cyan-300 text-xs">Attribution: {campaign}</p>}
           </article>
         )

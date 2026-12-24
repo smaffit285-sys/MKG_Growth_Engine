@@ -2,6 +2,7 @@ import { applicationDefault, getApps, initializeApp } from 'firebase-admin/app'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { getVercelOidcToken, verifyVercelOidcToken } from '@vercel/oidc'
 import { writeFile } from 'node:fs/promises'
+import { storePhotoChunk, resolveEventPhotos } from '../server/website-photos.mjs'
 
 const EVENT_TYPES = new Set(['form_submission', 'booking_request', 'chat_turn', 'review_submission', 'referral_request'])
 
@@ -197,15 +198,25 @@ return async function handler(req, res) {
 
   try {
     const rawLength = Number(req.headers['content-length'] || 0)
-    if (rawLength > 100_000) return res.status(413).json({ error: 'Payload too large' })
-    const body = sanitize(typeof req.body === 'string' ? JSON.parse(req.body) : req.body)
+    if (rawLength > 600_000) return res.status(413).json({ error: 'Payload too large' })
+    const raw = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
+    if (raw?.action === 'photo_chunk') {
+      try { return res.status(200).json(await storePhotoChunk(await getDatabase(), raw)) }
+      catch (error) { console.error('Website photo upload failed', error?.message); return res.status(422).json({error:'Photo upload could not be saved.'}) }
+    }
+    if (rawLength > 100_000 || JSON.stringify(raw).length > 100_000) return res.status(413).json({ error: 'Payload too large' })
+    const body = sanitize(raw)
     if (!body?.eventId || !/^[a-zA-Z0-9._:-]{8,160}$/.test(body.eventId)) return res.status(400).json({ error: 'Invalid event ID' })
     if (!EVENT_TYPES.has(body.eventType)) return res.status(400).json({ error: 'Invalid event type' })
     if (!body.source || cleanString(body.source, 120) !== body.source) return res.status(400).json({ error: 'Invalid source' })
 
     const db = await getDatabase()
     const eventRef = db.collection('customerEvents').doc(body.eventId)
-    if ((await eventRef.get()).exists) return res.status(200).json({ saved: true, duplicate: true })
+    const existing = await eventRef.get()
+    if (existing.exists) return res.status(200).json({ saved: true, duplicate: true, savedPhotos: (existing.data().attachments || []).length })
+    let attachments
+    try { attachments = await resolveEventPhotos(db, body.eventId, body.sessionId, raw.photoSlots) }
+    catch { return res.status(422).json({ error: 'Photo upload incomplete. Please retry.' }) }
 
     const contact = body.contact || {}
     const rawPhone = contact.phone || contact.customerPhone || ''
@@ -269,6 +280,7 @@ return async function handler(req, res) {
         customerId: customerRef.id,
         contact,
         details: body.details || {},
+        attachments,
         attribution: body.attribution || {},
         page: body.page || {},
         createdAt: FieldValue.serverTimestamp(),
@@ -322,7 +334,7 @@ return async function handler(req, res) {
       }, { merge: true })
     }
 
-    return res.status(200).json({ saved: true, duplicate: false, customerId: customerRef.id })
+    return res.status(200).json({ saved: true, duplicate: false, customerId: customerRef.id, savedPhotos: attachments.length })
   } catch (error) {
     console.error('Website intake error', error)
     return res.status(500).json({ error: 'Website intake failed' })
