@@ -32,29 +32,32 @@ service cloud.firestore {
     }
 
     match /customers/{customerId} {
-      allow create: if true;
-      allow read: if true;
+      allow create: if isWriter();
+      allow read: if isOperator();
       allow update, delete: if isWriter();
     }
 
     match /referrals/{referralId} {
-      allow create: if true;
+      allow create: if isWriter();
       allow read, update, delete: if isWriter();
     }
 
     match /rewardLedger/{ledgerId} {
       allow read: if isOperator();
-      allow create: if true;
+      allow create: if isWriter();
       allow update, delete: if isOwnerOrAdmin();
     }
 
     match /reviewSubmissions/{reviewId} {
-      allow create: if true;
+      allow create: if isWriter();
       allow read, update, delete: if isWriter();
     }
 
     match /ugcSubmissions/{ugcId} {
-      allow create: if true;
+      allow create: if isWriter() || (request.resource.data.keys().hasOnly(['customerId','referralCode','platform','postUrl','screenshotUrl','status','rewardStatus','adminNotes','createdAt']) &&
+        request.resource.data.customerId == null &&
+        request.resource.data.status == 'pending' && request.resource.data.rewardStatus == 'pending' &&
+        request.resource.data.adminNotes == '');
       allow read, update, delete: if isWriter();
     }
 
@@ -65,12 +68,12 @@ service cloud.firestore {
 
     match /customerEvents/{eventId} {
       allow read: if isOperator();
-      allow create: if true;
+      allow create: if isWriter();
       allow update, delete: if isOwnerOrAdmin();
     }
 
     match /leadAlerts/{alertId} {
-      allow create: if true;
+      allow create: if isWriter();
       allow read, update, delete: if isWriter();
     }
 
@@ -118,6 +121,28 @@ service cloud.firestore {
       allow write: if isOwnerOrAdmin();
     }
 
+    // Customer authentication is server-only. No customer receives Firebase
+    // staff credentials or direct database permissions.
+    match /portalAccounts/{accountId} {
+      allow read: if isOwnerOrAdmin();
+      allow update: if isOwnerOrAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['historyApproved','disabled','customerId','reviewedAt','reviewedBy','revokedAtMs']) &&
+        (request.resource.data.customerId == resource.data.customerId || request.resource.data.customerId in resource.data.candidateIds);
+      allow create, delete: if false;
+    }
+    match /portalKnives/{knifeId} {
+      allow read: if isOperator();
+      allow update: if isWriter() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['careNote','updatedAt']);
+      allow create, delete: if false;
+    }
+    match /portalRequests/{requestId} {
+      allow read: if isOperator();
+      allow write: if false;
+    }
+    match /portalSessions/{sessionId} {
+      allow read, write: if false;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

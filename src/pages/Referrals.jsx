@@ -10,6 +10,7 @@ import {
   updateDoc,
   serverTimestamp,
   getDoc,
+  runTransaction,
 } from 'firebase/firestore'
 
 const STATUS_COLORS = {
@@ -25,6 +26,8 @@ export default function Referrals() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('all')
   const [processing, setProcessing] = useState({})
+  const [amounts, setAmounts] = useState({})
+  const [error, setError] = useState('')
 
   useEffect(() => {
     // TODO: implement pagination for scale
@@ -55,17 +58,35 @@ export default function Referrals() {
     return c ? c.firstName + ' ' + c.lastName : id || 'Unknown'
   }
 
-  // ISSUE 1 FIX: Only update referral status — reward write moved to Cloud Function onReferralComplete
+  // Staff confirms qualifying completion and the actual credit. A single
+  // transaction updates the referral, balance and deterministic ledger entry.
   const handleComplete = async (referral) => {
     if (processing[referral.id]) return
+    const value = amounts[referral.id]
+    const amount = Number(value)
+    if (value === undefined || value === '' || !Number.isFinite(amount) || amount < 0 || amount > 500 || !/^\d+(?:\.\d{1,2})?$/.test(String(value))) {
+      setError('Enter the approved credit amount (0 if none).')
+      return
+    }
+    setError('')
     setProcessing(p => ({ ...p, [referral.id]: true }))
     try {
-      await updateDoc(doc(db, 'referrals', referral.id), {
-        status: 'completed',
-        completedServiceDate: serverTimestamp(),
+      await runTransaction(db, async tx => {
+        const referralRef = doc(db, 'referrals', referral.id)
+        const row = (await tx.get(referralRef)).data()
+        if (!row || row.status === 'completed') return
+        if (row.fraudFlag || !['pending','activated'].includes(row.status) || row.referringCustomerId === row.referredCustomerId) throw Error('Referral is not eligible.')
+        const customerRef = doc(db, 'customers', row.referringCustomerId)
+        const ledgerRef = doc(db, 'rewardLedger', 'referral-credit-' + referral.id)
+        const [customerSnap, ledgerSnap] = await Promise.all([tx.get(customerRef),tx.get(ledgerRef)])
+        if (!customerSnap.exists() || ledgerSnap.exists() || row.referralRewardIssued) throw Error('Review the existing reward before completing.')
+        const customer = customerSnap.data()
+        tx.update(referralRef,{status:'completed',completedServiceDate:serverTimestamp(),referralRewardIssued:amount>0,rewardAmount:amount})
+        tx.update(customerRef,{rewardsBalance:Math.round((Number(customer.rewardsBalance||0)+amount)*100)/100,completedReferrals:Number(customer.completedReferrals||0)+1,lastActivity:serverTimestamp()})
+        if(amount>0)tx.set(ledgerRef,{customerId:row.referringCustomerId,type:'referral_completed',amount,status:'issued',source:'referral',relatedReferralId:referral.id,createdAt:serverTimestamp()})
       })
-    } catch (e) {
-      console.error(e)
+    } catch {
+      setError('Referral was not completed. Confirm eligibility and existing credits before retrying.')
     } finally {
       setProcessing(p => ({ ...p, [referral.id]: false }))
     }
@@ -93,6 +114,7 @@ export default function Referrals() {
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold text-neon-cyan mb-6">Referrals</h1>
+      {error&&<p role="alert" className="text-red-300 mb-3">{error}</p>}
       <div className="flex gap-2 mb-6">
         {tabs.map(t => (
           <button
@@ -146,14 +168,17 @@ export default function Referrals() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2">
-                      {referral.status === 'pending' && (
+                      {['pending','activated'].includes(referral.status) && (
+                        <>
+                        <input aria-label="Confirmed reward amount" type="number" min="0" max="500" step="0.01" placeholder="Credit $" value={amounts[referral.id]??''} onChange={e=>setAmounts(p=>({...p,[referral.id]:e.target.value}))} className="field !w-24"/>
                         <button
                           onClick={() => handleComplete(referral)}
                           disabled={processing[referral.id]}
                           className="px-3 py-1 bg-green-600 hover:bg-green-700 disabled:bg-green-900 text-white text-xs rounded-lg transition-colors"
                         >
-                          {processing[referral.id] ? '...' : 'Mark Completed'}
+                          {processing[referral.id] ? '...' : 'Confirm completed & award'}
                         </button>
+                        </>
                       )}
                       {!referral.fraudFlag && referral.status !== 'flagged' && (
                         <button

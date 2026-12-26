@@ -9,6 +9,9 @@ import {
   updateDoc,
   serverTimestamp,
   getDoc,
+  getDocs,
+  where,
+  limit,
   increment,
   writeBatch,
 } from 'firebase/firestore'
@@ -22,6 +25,7 @@ const STATUS_COLORS = {
 export default function UGC() {
   const [submissions, setSubmissions] = useState([])
   const [customers, setCustomers] = useState({})
+  const [codeMatches, setCodeMatches] = useState({})
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('all')
   const [processing, setProcessing] = useState({})
@@ -45,6 +49,12 @@ export default function UGC() {
           if (d.exists()) custMap[id] = d.data()
         }
       }))
+      const matches = {}
+      await Promise.all(docs.filter(d=>!d.customerId&&typeof d.referralCode==='string'&&/^[A-Z0-9]{6,24}$/i.test(d.referralCode)).map(async sub=>{
+        const result=await getDocs(query(collection(db,'customers'),where('referralCode','==',sub.referralCode),limit(2)))
+        if(result.size===1){const customer=result.docs[0];matches[sub.id]=customer.id;custMap[customer.id]=customer.data()}
+      }))
+      setCodeMatches(matches)
       setCustomers({ ...custMap })
     })
     return unsub
@@ -57,6 +67,11 @@ export default function UGC() {
 
   const handleApprove = async (sub, amount) => {
     const amt = parseInt(amount) || 0
+    const resolvedId = sub.customerId || codeMatches[sub.id]
+    if (amt > 0 && (!resolvedId || !customers[resolvedId])) {
+      setActionError('No unique customer match. Resolve the referral code before awarding credit.')
+      return
+    }
     setProcessing(p => ({ ...p, [sub.id]: true }))
     setModal(null)
     setActionError('')
@@ -67,13 +82,14 @@ export default function UGC() {
       const batch = writeBatch(db)
       batch.update(submissionRef, {
         status: 'approved',
+        customerId: resolvedId || null,
         rewardStatus: 'issued',
         reviewedAt: serverTimestamp(),
       })
-      if (sub.customerId && customers[sub.customerId] && amt > 0) {
-        batch.update(doc(db, 'customers', sub.customerId), { rewardsBalance: increment(amt), lastActivity: serverTimestamp() })
+      if (resolvedId && customers[resolvedId] && amt > 0) {
+        batch.update(doc(db, 'customers', resolvedId), { rewardsBalance: increment(amt), lastActivity: serverTimestamp() })
         batch.set(doc(collection(db, 'rewardLedger')), {
-          customerId: sub.customerId,
+          customerId: resolvedId,
           type: 'ugc_approved',
           amount: amt,
           status: 'issued',
@@ -131,7 +147,7 @@ export default function UGC() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
           <div className="bg-gray-900 rounded-2xl p-6 max-w-sm w-full mx-4">
             <h3 className="text-white font-bold text-lg mb-4">Award Reward</h3>
-            <p className="text-gray-400 text-sm mb-4">Enter reward amount for {getName(modal.customerId)}</p>
+            <p className="text-gray-400 text-sm mb-4">Confirm the submitter owns this referral code before awarding a reward to {getName(modal.customerId || codeMatches[modal.id])}.</p>
             <input
               type="number"
               value={rewardAmount}
@@ -161,7 +177,7 @@ export default function UGC() {
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <div className="flex items-center gap-3 mb-2">
-                    <p className="text-white font-medium">{getName(sub.customerId)}</p>
+                    <p className="text-white font-medium">{getName(sub.customerId || codeMatches[sub.id])}</p>
                     <span className="text-gray-400 text-sm capitalize">{sub.platform}</span>
                     <span className={`px-2 py-1 rounded-full text-xs border ${STATUS_COLORS[sub.status] || STATUS_COLORS.pending}`}>
                       {sub.status || 'pending'}
