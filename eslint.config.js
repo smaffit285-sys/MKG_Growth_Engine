@@ -20,6 +20,10 @@ export default [
     },
   },
   {
+    files: ['server/**/*.mjs', 'tests/**/*.mjs'],
+    languageOptions: { globals: globals.node },
+  },
+  {
     files: ['src/contexts/**/*.jsx'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },

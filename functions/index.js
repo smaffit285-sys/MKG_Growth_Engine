@@ -108,7 +108,7 @@ exports.sendReferralCompleteSMS = onDocumentUpdated('referrals/{referralId}', as
 
       await sendSMS(
               phone,
-              `Your ${BRAND.shorthand} referral was completed! $20 has been added to your rewards balance. Keep sharing — ${BRAND.publicUrl}/r/${referralCode || ''}`
+              `Your ${BRAND.shorthand} referral was marked complete. Check your private account for any confirmed reward. Keep sharing — ${BRAND.publicUrl}/r/${referralCode || ''}`
             );
                                                             console.log(`Referral complete SMS sent to ${phone}`);
                                                       } catch (err) {

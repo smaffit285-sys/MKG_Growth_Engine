@@ -17,6 +17,7 @@ import { COLLECTIONS } from '../lib/schema'
 import { contactDisplayName, customerDisplayName } from '../lib/serviceMath'
 import { BRAND } from '../lib/brand'
 import WebsitePhoto from '../components/WebsitePhoto'
+import CustomerPortalAdmin from '../components/CustomerPortalAdmin'
 
 const TABS = ['Overview', 'Activity', 'Services', 'Invoices', 'Referrals', 'Rewards']
 
@@ -237,6 +238,7 @@ export default function CustomerDetail() {
         </section>
       )}
 
+      {activeTab === 'Overview' && <CustomerPortalAdmin key={id} customerId={id} />}
       {activeTab === 'Activity' && <ActivityList events={events} />}
       {activeTab === 'Services' && <ServiceList services={services} navigate={navigate} customerId={id} />}
       {activeTab === 'Invoices' && <InvoiceList invoices={invoices} />}

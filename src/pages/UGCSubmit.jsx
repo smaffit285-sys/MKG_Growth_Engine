@@ -1,12 +1,9 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CircleCheckBig } from 'lucide-react'
 import { db } from '../lib/firebase'
 import {
   collection,
-  query,
-  where,
-  getDocs,
   addDoc,
   serverTimestamp,
 } from 'firebase/firestore'
@@ -18,32 +15,12 @@ const PLATFORMS = ['TikTok', 'Instagram', 'Facebook', 'Threads', 'X (Twitter)']
 export default function UGCSubmit() {
   const [searchParams] = useSearchParams()
   const referralCode = searchParams.get('code')
-  const [customer, setCustomer] = useState(null)
-  const [loadingCustomer, setLoadingCustomer] = useState(true)
   const [form, setForm] = useState({ platform: '', postUrl: '' })
   const [screenshot, setScreenshot] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState('')
   const fileRef = useRef()
-
-  useEffect(() => {
-    async function lookupCustomer() {
-      if (!referralCode) { setLoadingCustomer(false); return }
-      try {
-        const q = query(collection(db, 'customers'), where('referralCode', '==', referralCode))
-        const snap = await getDocs(q)
-        if (!snap.empty) {
-          setCustomer({ id: snap.docs[0].id, ...snap.docs[0].data() })
-        }
-      } catch (e) {
-        console.error(e)
-      } finally {
-        setLoadingCustomer(false)
-      }
-    }
-    lookupCustomer()
-  }, [referralCode])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -64,7 +41,7 @@ export default function UGCSubmit() {
         screenshotUrl = await getDownloadURL(snap.ref)
       }
       await addDoc(collection(db, 'ugcSubmissions'), {
-        customerId: customer?.id || null,
+        customerId: null,
         referralCode: referralCode || null,
         platform: form.platform,
         postUrl: form.postUrl.trim(),
@@ -90,14 +67,6 @@ export default function UGCSubmit() {
     }
   }
 
-  if (loadingCustomer) {
-    return (
-      <div className="min-h-screen bg-gray-950 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-orange-500" />
-      </div>
-    )
-  }
-
   if (submitted) {
     return (
       <div className="public-shell">
@@ -117,9 +86,7 @@ export default function UGCSubmit() {
           <p className="page-eyebrow mb-2">{BRAND.businessName}</p>
           <h1 className="font-['Barlow_Condensed'] text-5xl uppercase tracking-wide leading-none text-white mb-3">Show off the edge.</h1>
           <h2 className="text-lg font-semibold text-cyan-200 mb-2">Share {BRAND.shorthand} and earn rewards</h2>
-          {customer && (
-            <p className="text-orange-400 text-sm">Hi, {customer.firstName}!</p>
-          )}
+          {referralCode && <p className="text-gray-400 text-sm">MKG will review your referral code privately before awarding any eligible credit.</p>}
         </div>
         <div className="bg-gray-800 rounded-xl p-4 mb-6">
           <p className="text-gray-300 text-sm font-medium mb-2">How to earn:</p>

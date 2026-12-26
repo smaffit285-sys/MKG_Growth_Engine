@@ -227,17 +227,20 @@ return async function handler(req, res) {
     let customerRef = await findCustomer(db, phone, email, body.sessionId)
     const isNewCustomer = !customerRef
     if (!customerRef) customerRef = db.collection('customers').doc()
+    // Preserve the existing intake behavior for unregistered leads, but don't
+    // let anonymous submissions overwrite the identity of a verified portal account.
+    const updateContact = isNewCustomer || (await db.collection('portalAccounts').where('customerId','==',customerRef.id).limit(1).get()).empty
 
     const customerData = {
-      ...(firstName ? { firstName } : {}),
-      ...(lastParts.length ? { lastName: lastParts.join(' ') } : {}),
-      ...(fullName ? { name: fullName } : {}),
-      ...(fullName ? { contactName: fullName } : {}),
-      ...(phone ? { phone, normalizedPhone: phone } : {}),
-      ...(email ? { email, normalizedEmail: email } : {}),
-      ...(contact.business ? { business: cleanString(contact.business, 200), businessName: cleanString(contact.business, 200) } : {}),
-      ...(contact.location ? { location: cleanString(contact.location, 240) } : {}),
-      ...(contact.address ? { address: cleanString(contact.address, 300) } : {}),
+      ...(updateContact && firstName ? { firstName } : {}),
+      ...(updateContact && lastParts.length ? { lastName: lastParts.join(' ') } : {}),
+      ...(updateContact && fullName ? { name: fullName } : {}),
+      ...(updateContact && fullName ? { contactName: fullName } : {}),
+      ...(updateContact && phone ? { phone, normalizedPhone: phone } : {}),
+      ...(updateContact && email ? { email, normalizedEmail: email } : {}),
+      ...(updateContact && contact.business ? { business: cleanString(contact.business, 200), businessName: cleanString(contact.business, 200) } : {}),
+      ...(updateContact && contact.location ? { location: cleanString(contact.location, 240) } : {}),
+      ...(updateContact && contact.address ? { address: cleanString(contact.address, 300) } : {}),
       ...(body.sessionId ? { websiteSessionIds: FieldValue.arrayUnion(body.sessionId) } : {}),
       leadSource: body.source,
       latestServiceType: cleanString(body.serviceType || '', 120),

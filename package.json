@@ -7,7 +7,7 @@
         "dev": "vite",
         "build": "vite build",
         "lint": "eslint .",
-        "test:intake": "node --test tests/website-intake.test.mjs",
+        "test:intake": "node --test tests/website-intake.test.mjs tests/customer-portal.test.mjs",
         "test:product": "node --test tests/product-shell.test.mjs",
         "test:tenant": "node --test tests/tenant-config.test.mjs",
         "test": "npm run test:intake && npm run test:product && npm run test:tenant && npm run test:proof",
