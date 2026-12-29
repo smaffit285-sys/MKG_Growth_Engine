@@ -1,3 +1,4 @@
+import InquiryCalendar,{Programs} from '../components/InquiryCalendar'
 import Restore from '../components/Restore'
 import {serviceCall,watchServices} from '../lib/services'
 import { requestLink } from '../lib/requests.mjs'
@@ -35,6 +36,7 @@ const usd = (n) =>
     : n.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '—')
 const inputs = {
+  events:'customerEvents',
   customers: 'customers',
   invoices: 'invoices',
   services: 'serviceRecords',
@@ -189,7 +191,7 @@ export default function Marketing() {
   const [data, setData] = useState({}),
     [notice, set] = useState(''),
     [kind, select] = useState('return'),
-    [tab, open] = useState('Today'),
+    [tab, open] = useState(()=>new URLSearchParams(window.location.search).get('view')==='calendar'?'Calendar':'Today'),
     [error, fail] = useState(false)
   const [day, refresh] = useState(today)
   useEffect(() => {
@@ -347,7 +349,7 @@ export default function Marketing() {
         description="Review exceptions, plan the next visit and track what brings customers back."
       />
       <div className="flex flex-wrap gap-2">
-        {['Today', 'Campaigns', 'Performance', 'Reconciliation'].map((v) => (
+        {['Today','Calendar', 'Campaigns', 'Performance', 'Reconciliation'].map((v) => (
           <button
             key={v}
             onClick={() => {
@@ -363,6 +365,8 @@ export default function Marketing() {
       <p role="status" className="text-cyan-200">
         {notice}
       </p>
+      {tab==='Calendar'&&<InquiryCalendar data={data} owner={owner} day={day}/>}
+      {tab==='Campaigns'&&<Programs data={data} owner={owner} day={day}/>}
       {tab === 'Today' && (
         <>
           <div className="surface-card p-5">

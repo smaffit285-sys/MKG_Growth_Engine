@@ -86,6 +86,7 @@ export default function ServiceDesk() {
   const [customerForm, setCustomerForm] = useState(emptyCustomerForm)
   const [serviceForm, setServiceForm] = useState(()=>{
     const form={...emptyServiceForm,serviceDate:today(),lineItems:[serviceItemFromPreset('standard_knife')]}
+    if(draft?.id&&draft.id===searchParams.get('customer')&&draft.eventId)form.sourceEvent=draft.eventId
     if(draft?.id&&draft.id===searchParams.get('customer')&&draft.guesses?.length){
       form.knives=draft.guesses.map((k,i)=>({...k,id:draft.eventId+'-'+i,fromPhoto:true}))
       form.bladeCount=form.knives.length
@@ -484,7 +485,7 @@ export default function ServiceDesk() {
               <Field label="Service Notes"><textarea value={serviceForm.serviceNotes} onChange={e => updateService('serviceNotes', e.target.value)} className="field min-h-24" /></Field>
             </div>
 
-            {serviceForm.sourceEvent&&<p className="text-cyan-200">{serviceForm.knives.length} draft notes from customer photos. Verify the count and select the service rate. The original photos stay in Activity.</p>}
+            {serviceForm.sourceEvent&&serviceForm.knives?.length>0&&<p className="text-cyan-200">{serviceForm.knives.length} draft notes from customer photos. Verify the count and select the service rate. The original photos stay in Activity.</p>}
             <Details form={serviceForm} update={updateService} history={customerMode==='existing'?customerServices:[]}/>
             <InvoiceSummary customer={client} serviceForm={serviceForm} totals={totals} reviewHref={reviewHref} />
           </div>

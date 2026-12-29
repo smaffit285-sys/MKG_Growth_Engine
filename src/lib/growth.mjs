@@ -108,7 +108,7 @@ export function matchContact(i, customers) {
     return null
   return c
 }
-export function outreachBlock(c, p, all, job, invoice) {
+export function permissionBlock(c, p, all) {
   const number = phone(c.phone)
   if (
     !name(c) ||
@@ -128,6 +128,12 @@ export function outreachBlock(c, p, all, job, invoice) {
     !p.marketing
   )
     return 'No documented marketing permission'
+  if(p.recurring||p.member||p.booked||p.paused)return 'Managed, booked or paused'
+  return ''
+}
+export function outreachBlock(c,p,all,job,invoice){
+  const hold=permissionBlock(c,p,all)
+  if(hold)return hold
   if (
     !job?.growthVersion ||
     job.historical ||

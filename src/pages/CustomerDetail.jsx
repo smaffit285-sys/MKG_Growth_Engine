@@ -170,7 +170,7 @@ export default function CustomerDetail() {
             <p className="text-zinc-500 text-sm">{customer.address || customer.email || 'No location saved'}</p>
           </div>
           <div className="grid grid-cols-2 sm:flex gap-2">
-            <button onClick={() => navigate(`/field?customer=${id}`)} className="bg-orange-500 hover:bg-orange-600 text-white rounded-xl px-4 py-2 text-sm">New Service</button>
+            <button onClick={() => navigate(`/field?customer=${id}`,{state:request&&events.some(e=>e.customerId===id&&e.id===request)?{id,eventId:request}:null})} className="bg-orange-500 hover:bg-orange-600 text-white rounded-xl px-4 py-2 text-sm">New Service</button>
             <a href={reviewUrl} className="bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl px-4 py-2 text-sm text-center">Review Link</a>
             {customer.phone && prefs&&!prefs.stop&&!customer.doNotText&&customer.optIn!==false&& <a href={`sms:${customer.phone}`} className="bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl px-4 py-2 text-sm text-center">Text</a>}
           </div>

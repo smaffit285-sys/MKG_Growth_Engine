@@ -1,3 +1,4 @@
+import {runSequences} from '../server/sequences.mjs'
 import { FieldValue } from 'firebase-admin/firestore'
 import twilio from 'twilio'
 import { database } from './website-intake.js'
@@ -161,5 +162,6 @@ export default async function handler(req, res) {
         })
     })
   }
-  return res.json({ submitted: count })
+  const automatic=await runSequences(db,client,env,ready,day)
+  return res.json({ submitted: count+automatic })
 }
