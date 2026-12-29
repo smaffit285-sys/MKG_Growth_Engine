@@ -1,4 +1,4 @@
-import {doc,runTransaction} from 'firebase/firestore'
+import {serviceCall} from '../lib/services'
 import {balance,matchContact,name} from '../lib/growth.mjs'
 import { addDoc, collection, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
@@ -169,18 +169,7 @@ export default function Invoices() {
 
   async function settle(inv){
     if(!window.confirm('Record receipt of $'+balance(inv).toFixed(2)+' for '+inv.invoiceNumber+'?'))return
-    try{await runTransaction(db,async tx=>{
-      const ref=doc(db,'invoices',inv.id), data=(await tx.get(ref)).data()
-      if(!data||balance(data)!==balance(inv)||data.total!==inv.total)throw new Error('Invoice changed. Check the latest balance.')
-      const patch={paymentStatus:'paid',status:'paid',amountPaid:data.total,balanceDue:0,updatedAt:serverTimestamp()}
-      if(data.serviceRecordId){
-        const serviceRef=doc(db,'serviceRecords',data.serviceRecordId),service=(await tx.get(serviceRef)).data()
-        if(!service||service.invoiceId!==inv.id||service.total!==data.total)throw new Error('Check the linked service before settling.')
-        tx.update(serviceRef,patch)
-      }
-      tx.update(ref,patch)
-      tx.set(doc(collection(db,'customerEvents')),{customerId:data.customerId||null,eventType:'invoice_paid',metadata:{invoiceId:inv.id,received:balance(data)},createdAt:serverTimestamp()})
-    })}catch(e){window.alert(e.message)}
+    try{await serviceCall({action:'settle',invoiceId:inv.id,amount:balance(inv)})}catch(e){window.alert(e.message)}
   }
   async function saveInvoice() {
     const invoiceNumber = `${MKG_BRAND.shorthand}-${Date.now()}`

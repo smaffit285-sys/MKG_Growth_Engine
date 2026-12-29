@@ -1,10 +1,11 @@
+import {serviceCall,watchServices} from '../lib/services'
 import {QRCodeSVG} from 'qrcode.react'
 import {Details,Segment} from '../components/GrowthFields'
-import {schedule,segment,today,account,norm,matchContact,phone} from '../lib/growth.mjs'
+import {schedule,segment,today,norm,matchContact,phone} from '../lib/growth.mjs'
 import {useProfile} from '../lib/useProfile'
 import {getDocs} from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
-import { collection, doc, onSnapshot, orderBy, query, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { collection, doc, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore'
 import { useSearchParams,useLocation } from 'react-router-dom'
 import { db } from '../lib/firebase'
 import { useAuth } from '../contexts/AuthContext'
@@ -14,7 +15,6 @@ import { MKG_BRAND } from '../lib/brand'
 import {
   COLLECTIONS,
   DISCOUNT_TYPES,
-  EVENT_TYPES,
   INVOICE_STATUS,
   INVOICE_TYPES,
   LINE_ITEM_TYPES,
@@ -77,7 +77,7 @@ function dateLabel(value) {
 export default function ServiceDesk() {
   const [searchParams] = useSearchParams()
   const draft=useLocation().state
-  const { currentUser,userRole } = useAuth()
+  const { currentUser } = useAuth()
   const [customers, setCustomers] = useState([])
   const [services, setServices] = useState([])
   const [selectedCustomerId, setSelectedCustomerId] = useState(searchParams.get('customer') || '')
@@ -103,11 +103,7 @@ export default function ServiceDesk() {
     return onSnapshot(q, snap => setCustomers(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
   }, [])
 
-  useEffect(() => {
-    const q = query(collection(db, COLLECTIONS.SERVICE_RECORDS), orderBy('createdAt', 'desc'))
-    return onSnapshot(q, snap => setServices(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
-  }, [])
-
+  useEffect(()=>selectedCustomerId&&customerMode==='existing'?watchServices(setServices,e=>setError(e.message),selectedCustomerId):undefined,[selectedCustomerId,customerMode])
   const selectedCustomer = customers.find(customer => customer.id === selectedCustomerId)
 
   const customerServices = useMemo(() => {
@@ -245,7 +241,7 @@ export default function ServiceDesk() {
     setSavedService(null)
 
     try {
-      const { customer, customerRef, newCustomerPayload } = prepareCustomer()
+      const { customer, newCustomerPayload } = prepareCustomer()
       if(!profile)throw new Error('Customer preferences unavailable. Reload before saving.')
       if(!serviceForm.serviceDate||serviceForm.serviceDate>today())throw new Error('Choose a completed service date.')
       if(newCustomerPayload&&matchContact({customerPhone:customer.phone,customerEmail:customer.email},customers))throw new Error('This contact already exists. Choose Select to reuse the customer.')
@@ -308,7 +304,7 @@ export default function ServiceDesk() {
 
       const serviceRef = doc(collection(db, COLLECTIONS.SERVICE_RECORDS))
       const invoiceRef = doc(collection(db, COLLECTIONS.INVOICES))
-      const eventRef = doc(collection(db, COLLECTIONS.CUSTOMER_EVENTS))
+
       const invoiceNumber = `${MKG_BRAND.shorthand}-${Date.now()}`
       const invoicePayload = {
         invoiceNumber,
@@ -349,46 +345,7 @@ export default function ServiceDesk() {
         updatedAt: serverTimestamp(),
       }
 
-      const customerUpdate = {
-        businessName: customer.businessName || '',
-        contactName,
-        phone: customer.phone || '',
-        email: customer.email || '',
-        address: customer.address || '',
-        preferredPricing: customer.preferredPricing || '',
-        reviewStatus: serviceForm.reviewStatus,
-        nextFollowUpDate: nextDate,
-        lastServiceDate: serviceForm.serviceDate,
-        lastInvoiceId: invoiceRef.id,
-        lastActivity: serverTimestamp(),
-      }
-      const eventPayload = {
-        eventType: EVENT_TYPES.SHARPENING_COMPLETED,
-        customerId: customer.id,
-        actorUserId: currentUser?.uid || null,
-        metadata: {
-          serviceRecordId: serviceRef.id,
-          invoiceId: invoiceRef.id,
-          invoiceNumber,
-          total: finalTotals.total,
-          paymentStatus: finalPaymentStatus,
-          reviewStatus: serviceForm.reviewStatus,
-          nextFollowUpDate: nextDate,
-        },
-        createdAt: serverTimestamp(),
-      }
-
-      const batch = writeBatch(db)
-      if(commercialId&&!linked)batch.set(doc(db,'commercialAccounts',commercialId),account(customer,serverTimestamp()))
-      if(commercialId&&linked&&!linked.data().customerId)batch.update(linked.ref,{customerId:customer.id})
-      if(!historical&&['owner','admin'].includes(userRole))batch.set(doc(db,'settings','growth-'+customer.id),{booked:false,segment:usage},{merge:true})
-      batch.set(serviceRef, { ...servicePayload, invoiceId: invoiceRef.id, invoiceNumber })
-      batch.set(invoiceRef, invoicePayload)
-      batch.set(eventRef, eventPayload)
-      if (newCustomerPayload) batch.set(customerRef, { ...newCustomerPayload, ...customerUpdate })
-      else if(!customer.lastServiceDate||customer.lastServiceDate<=serviceForm.serviceDate)batch.update(customerRef, {...customerUpdate,reviewStatus:customer.reviewStatus==='posted'?'posted':serviceForm.reviewStatus})
-      await batch.commit()
-
+      await serviceCall({action:'close',invoiceId:invoiceRef.id,serviceId:serviceRef.id,service:servicePayload,invoice:invoicePayload,newCustomer:newCustomerPayload})
       setSavedService({ id: serviceRef.id, invoiceId: invoiceRef.id, invoiceNumber, ...servicePayload, ...invoicePayload })
       setCustomerMode('existing')
       setSelectedCustomerId(customer.id)

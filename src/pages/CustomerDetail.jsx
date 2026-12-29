@@ -1,3 +1,4 @@
+import {watchServices} from '../lib/services'
 import { useEffect, useMemo, useState } from 'react'
 import {inventory} from '../lib/requests.mjs'
 import {useSearchParams,useNavigate, useParams } from 'react-router-dom'
@@ -93,10 +94,8 @@ export default function CustomerDetail() {
     loadCustomer()
   }, [id])
 
-  useEffect(() => {
-    const q = query(collection(db, COLLECTIONS.SERVICE_RECORDS), orderBy('createdAt', 'desc'))
-    return onSnapshot(q, snap => setServices(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(service => service.customerId === id)))
-  }, [id])
+  const [historyWarning,warn]=useState('')
+  useEffect(()=>watchServices(list=>{setServices(list);warn('')},e=>warn(e.message),id),[id])
 
   useEffect(() => {
     const q = query(collection(db, COLLECTIONS.INVOICES), orderBy('createdAt', 'desc'))
@@ -198,6 +197,7 @@ export default function CustomerDetail() {
       </div>
 
       {activeTab==='Overview'&&events.some(e=>e.customerId===id&&e.attachments?.length)&&<button className="btn-secondary" onClick={()=>setActiveTab('Activity')}>View saved inquiry photos</button>}
+      {historyWarning&&<p role="alert">{historyWarning}</p>}
       <Profile key={id} id={id} customer={customer} services={services}/>
       {activeTab === 'Overview' && (
         <section className="bg-zinc-900 rounded-2xl border border-zinc-800 p-5 space-y-4">

@@ -1,3 +1,4 @@
+import {watchServices} from '../lib/services'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { collection, limit, onSnapshot, orderBy, query, Timestamp } from 'firebase/firestore'
@@ -98,7 +99,8 @@ export default function Dashboard() {
       }
     }
     const unsubs = collections.map(([key, name, cap]) => {
-      const source = ['services','settings','customers','commercial','invoices','leadAlerts'].includes(key)?collection(db,name):query(collection(db, name), orderBy('createdAt', 'desc'), limit(cap))
+      if(key==='services')return watchServices(services=>{setData(previous=>({...previous,services}));finishOne()},()=>{failures++;finishOne()})
+      const source = ['settings','customers','commercial','invoices','leadAlerts'].includes(key)?collection(db,name):query(collection(db, name), orderBy('createdAt', 'desc'), limit(cap))
       return onSnapshot(source, snapshot => {
         setData(previous => ({ ...previous, [key]: snapshot.docs.map(document => ({ id: document.id, ...document.data() })) }))
         finishOne()

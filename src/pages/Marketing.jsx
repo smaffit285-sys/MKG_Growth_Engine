@@ -1,8 +1,8 @@
+import {serviceCall,watchServices} from '../lib/services'
 import { requestLink } from '../lib/requests.mjs'
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  runTransaction,
   collection,
   doc,
   onSnapshot,
@@ -194,7 +194,7 @@ export default function Marketing() {
   useEffect(() => {
     const timer = setInterval(() => refresh(today()), 60000)
     const off = Object.entries(inputs).map(([key, col]) =>
-      onSnapshot(
+      key==='services'?watchServices(services=>setData(d=>({...d,services})),()=>{setData(d=>({...d,services:[],partial:true}))}):onSnapshot(
         collection(db, col),
         (s) =>
           setData((d) => ({
@@ -216,7 +216,7 @@ export default function Marketing() {
         continuing.
       </p>
     )
-  if (Object.keys(data).length !== Object.keys(inputs).length)
+  if (Object.keys(inputs).some(key=>!data[key]))
     return <p role="status">Checking service history…</p>
   const model = analyze(data, day),
     { rows, due, queue, leads, unlinked, businesses, conflicts, bills, jobs } =
@@ -272,40 +272,8 @@ export default function Marketing() {
   )
   async function confirmVisit(i, date) {
     if (!date || date > day || !i.customerId || !paid(i)) return
-    const ref = doc(db, 'invoices', i.id),
-      jobRef = doc(db, 'serviceRecords', 'history-' + i.id)
     try {
-      await runTransaction(db, async (tx) => {
-        const invoice = (await tx.get(ref)).data()
-        if (
-          !invoice ||
-          invoice.customerId !== i.customerId ||
-          invoice.serviceRecordId ||
-          !paid(invoice) ||
-          (await tx.get(jobRef)).exists
-        )
-          throw new Error()
-        const c = rows.find((r) => r.c.id === i.customerId)
-        if (!c || c.visits.some((v) => v.serviceDate === date))
-          throw new Error()
-        tx.set(jobRef, {
-          historical: true,
-          customerId: i.customerId,
-          invoiceId: i.id,
-          invoiceNumber: i.invoiceNumber || '',
-          serviceDate: date,
-          status: 'paid',
-          paymentStatus: 'paid',
-          reviewStatus: 'requested',
-          reviewChannel: 'invoice_qr',
-          lineItems: i.items || [],
-          total: invoice.total,
-          amountPaid: invoice.total,
-          balanceDue: 0,
-          createdAt: serverTimestamp(),
-        })
-        tx.update(ref, { serviceRecordId: jobRef.id, serviceDate: date })
-      })
+      await serviceCall({action:'history',invoiceId:i.id,visit:date,customerId:i.customerId})
       set('Historical visit linked. No new payment or text.')
     } catch {
       set(
@@ -371,6 +339,7 @@ export default function Marketing() {
   }
   return (
     <main className="max-w-6xl mx-auto p-4 md:p-8 space-y-5">
+      {data.partial&&<p role="alert">Service history unavailable. Forecasts and reconciliation are incomplete.</p>}
       <PageHeader
         eyebrow="Grow"
         title="Marketing & retention"

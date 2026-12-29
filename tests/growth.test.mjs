@@ -192,3 +192,27 @@ test('Device registration limits destinations to browser push services',()=>{
  assert.equal(validEndpoint('https://localhost/private'),false)
  assert.equal(validEndpoint('https://fcm.googleapis.com.example.org'),false)
 })
+
+import {serviceHandler} from '../api/services.js'
+test('Authenticated closeout atomically links invoice, job, timeline, customer and schedule, and retries once',async()=>{
+ const records=new Map([['staffUsers/operator',{role:'owner'}]])
+ const db={
+ collection:col=>({doc:(key='auto')=>({key:col+'/'+key,id:key,get:async()=>({data:()=>records.get(col+'/'+key)})})}),
+ runTransaction:async callback=>{const writes=[];const put=(ref,data)=>writes.push([ref.key,data]);await callback({get:ref=>ref.get(),create:put,set:put,update:put});for(const [k,v] of writes)records.set(k,v)}
+ }
+ const handler=serviceHandler(async()=>db,async()=>({uid:'operator'}))
+ const response={setHeader(){},status(n){this.code=n;return this},json(data){this.data=data}}
+ const req={method:'POST',headers:{authorization:'Bearer test'},body:{action:'close',invoiceId:'i',serviceId:'s',newCustomer:{phone:'3055550100'},invoice:{customerId:'c',serviceRecordId:'s',invoiceNumber:'demo',total:12},service:{customerId:'c',historical:false,segment:'home',knives:[],lineItems:[serviceItemFromPreset('standard_8')],total:12,balanceDue:12,amountPaid:0,serviceDate:today(),reviewStatus:'requested',nextFollowUpDate:'2030-01-01'}}}
+ await handler(req,response)
+ assert.equal(response.data.ok,true)
+ assert.equal(records.get('serviceRecords/s').invoiceId,'i')
+ assert.equal(records.get('invoices/i').serviceRecordId,'s')
+ assert.equal(records.get('customers/c').marketingConsent,false)
+ assert.equal(records.get('customerEvents/auto').customerId,'c')
+ assert.equal(records.get('settings/growth-c').segment,'home')
+ await handler(req,response)
+ assert.equal(records.size,6)
+ records.set('staffUsers/operator',{role:'readonly'})
+ await handler(req,response)
+ assert.equal(response.code,403)
+})
