@@ -47,7 +47,7 @@ const bill = { id: 'bill', customerId: 'p', status: 'paid', total: 45 }
 const closed = { ...data, services: [service], invoices: [bill] }
 const one = '2026-02-02',
   four = '2026-02-05',
-  ten = '2026-02-11'
+  seven = '2026-02-08'
 test('Calendar uses Miami dates, distinguishes missing evidence and avoids extra alerts', () => {
   const h = history({ ...data, events: [{ ...a, id: 'event' }] })
   assert.equal(h.items.length, 1)
@@ -122,7 +122,7 @@ test('Sequence is ordered, each step once with no catch-up', () => {
     'photo',
   )
   assert.equal(
-    followups({ ...data, settings: [p, first, next] }, ten)[0].kind,
+    followups({ ...data, settings: [p, first, next] }, seven)[0].kind,
     'last',
   )
   assert.equal(
@@ -130,7 +130,7 @@ test('Sequence is ordered, each step once with no catch-up', () => {
     0,
   )
   assert.equal(
-    followups({ ...data, settings: [p, first, next] }, '2026-02-12').length,
+    followups({ ...data, settings: [p, first, next] }, '2026-02-11').length,
     0,
   )
 })
@@ -210,4 +210,12 @@ test('Today excludes internal tests and confirmed historical service, holds manu
     ).length,
     0,
   )
+})
+
+test('Day seven ends the inquiry sequence and skips conversions, replies and prior sends', () => {
+  const settings = [p, ...['first', 'photo'].map(kind=>({id:'inquirySend-a-'+kind,state:'submitted',alertId:'a'}))]
+  assert.match(templates.last, /Are your knives still dull\? What's holding you back\?/)
+  assert.equal(followups({...closed,settings}, seven).length, 0)
+  assert.equal(followups({...data,settings:[...settings,{id:'reply-last',from:c.phone,at:when(four)}]}, seven).length, 0)
+  assert.equal(followups({...data,settings:[...settings,{id:'inquirySend-a-last',state:'submitted',alertId:'a'}]}, seven).length, 0)
 })

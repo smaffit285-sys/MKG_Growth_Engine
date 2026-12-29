@@ -16,7 +16,7 @@ export const templates = {
     "Hi, it's Sean from Miami Knife Guy. Thanks for reaching out. Is there anything you'd like to know before booking? Reply STOP to opt out.",
   photo:
     'Sean at Miami Knife Guy here. Unsure what your knives need? Tell me how many you have and I can help you get started. Reply STOP to opt out.',
-  last: 'Sean from Miami Knife Guy here. Still interested in sharpening? Reply with a day that works, or reach out whenever you are ready. Reply STOP to opt out.',
+  last: "Hey, it's Sean from Miami Knife Guy. Are your knives still dull? What's holding you back? Maybe I can help. Reply STOP to opt out.",
   older:
     "Hi, it's Sean from Miami Knife Guy. You asked about sharpening a while back. Would you still like help with your knives? Reply STOP to opt out.",
 }
@@ -25,7 +25,7 @@ export const titles = {
   pro: 'After service · professional',
   first: 'Inquiry · day 1',
   photo: 'Inquiry · day 4',
-  last: 'Inquiry · day 10',
+  last: 'Inquiry · day 7',
   older: 'Older inquiry · once',
 }
 export const groups = {
@@ -278,7 +278,7 @@ export function followups(data, day = today()) {
       !a.popupVersion
     )
       continue
-    for (const [index, delay] of [1, 4, 10].entries()) {
+    for (const [index, delay] of [1, 4, 7].entries()) {
       const kind = groups.conversion[index],
         key = lockId(newest, kind)
       if (plus(date, delay) !== day || controls.has(key)) continue
