@@ -1,3 +1,4 @@
+import {restore} from '../server/restore.mjs'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue } from 'firebase-admin/firestore'
 import { database } from './website-intake.js'
@@ -80,6 +81,7 @@ export function serviceHandler(
         amount,
         customerId,
       } = req.body || {}
+      if(action==='restore')return res.json(await restore(db,req.body.text,req.body.confirmed,user.uid))
       if (!id(invoiceId)) return res.status(400).end()
       const ref = invoices.doc(invoiceId)
       if (action === 'close') {

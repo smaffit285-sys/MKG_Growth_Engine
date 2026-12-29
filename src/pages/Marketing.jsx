@@ -1,3 +1,4 @@
+import Restore from '../components/Restore'
 import {serviceCall,watchServices} from '../lib/services'
 import { requestLink } from '../lib/requests.mjs'
 import { useState, useEffect } from 'react'
@@ -512,6 +513,7 @@ export default function Marketing() {
       )}
       {tab === 'Reconciliation' && (
         <>
+          {owner&&<Restore/>}
           <p>
             Only confirmed links change saved records. No historical messages or
             automatic merges.

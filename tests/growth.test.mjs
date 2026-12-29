@@ -216,3 +216,12 @@ test('Authenticated closeout atomically links invoice, job, timeline, customer a
  await handler(req,response)
  assert.equal(response.code,403)
 })
+import {planRestore} from '../server/restore.mjs'
+test('Historical preview groups repeat business, skips linked or ambiguous records and preserves distinct invoices',()=>{
+ const bills=['a','b','c'].map(id=>({id,invoiceNumber:id,total:10,status:'paid',businessName:'Sample Bistro'}))
+ const source={customers:[],bills,jobs:[{invoiceId:'c'}],accounts:[]}
+ const text=bills.map((b,n)=>[b.id,'2024-01-0'+(n+1),10,'business',b.businessName].join('|')).join('\n')
+ const {plan,held}=planRestore(text,source)
+ assert.equal(plan.length,2);assert.equal(held.length,1);assert.equal(plan[0].customerId,plan[1].customerId)
+ assert.equal(planRestore(text,{...source,customers:[bills[0],bills[1]]}).plan.length,0)
+})
