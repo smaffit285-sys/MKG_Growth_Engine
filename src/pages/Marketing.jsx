@@ -1,3 +1,4 @@
+import {openRequests} from '../lib/inquiries.mjs'
 import InquiryCalendar,{Programs} from '../components/InquiryCalendar'
 import Restore from '../components/Restore'
 import {serviceCall,watchServices} from '../lib/services'
@@ -222,8 +223,9 @@ export default function Marketing() {
   if (Object.keys(inputs).some(key=>!data[key]))
     return <p role="status">Checking service history…</p>
   const model = analyze(data, day),
-    { rows, due, queue, leads, unlinked, businesses, conflicts, bills, jobs } =
+    { rows, due, queue, unlinked, businesses, conflicts, bills, jobs } =
       model
+  const leads=openRequests(data,day)
   const config = data.settings.find((s) => s.id === 'outreach') || {}
   const owner = ['admin', 'owner'].includes(userRole)
   async function commit(write) {
@@ -372,7 +374,7 @@ export default function Marketing() {
           <div className="surface-card p-5">
             <p className="page-eyebrow">{day} · Miami</p>
             <h2 className="mt-2 text-2xl font-semibold">
-              {due.length} check-ins · {leads.length} new inquiries
+              {due.length} check-ins · {leads.length} open inquiries
             </h2>
             <p className="mt-2">
               {usd(sum(due, (r) => r.estimate))} possible repeat work ·{' '}
@@ -390,7 +392,7 @@ export default function Marketing() {
             ))}
           <details>
             <summary className="cursor-pointer">
-              New website inquiries ({leads.length})
+              Open inquiries ({leads.length})
             </summary>
             {leads.map((l) => (
               <div key={l.id} className="flex flex-wrap justify-between py-2">

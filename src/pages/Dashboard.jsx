@@ -1,3 +1,4 @@
+import {openRequests} from '../lib/inquiries.mjs'
 import {watchServices} from '../lib/services'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -133,7 +134,7 @@ export default function Dashboard() {
       reviewsPending: data.reviews.filter(review => (review.status || 'pending') === 'pending').length,
       ugcPending: data.ugc.filter(post => (post.status || 'pending') === 'pending').length,
       contentIdeas: data.content.filter(content => content.stage !== CONTENT_STAGES.PUBLISHED).length,
-      newWebsiteLeads: model.leads.length,
+      newWebsiteLeads: openRequests(data).length,
       failedNotifications: data.leadAlerts.filter(alert => ['failed', 'unconfigured', 'fallback_sent'].includes(alert.notificationStatus)).length,
     }
   }, [data])
@@ -186,7 +187,7 @@ export default function Dashboard() {
         <section className="surface-card p-5 md:p-6" aria-labelledby="priority-title">
           <div className="section-heading"><div><p className="page-eyebrow">Next actions</p><h2 id="priority-title">What needs attention</h2></div><Clock3 size={22} className="text-cyan-300" /></div>
           <div className="mt-4 grid gap-2">
-            <ActionRow icon={UserRoundPlus} label="Review website leads" detail="New website inquiries saved in the CRM" value={metrics.newWebsiteLeads} route="/marketing" navigate={navigate} urgent />
+            <ActionRow icon={UserRoundPlus} label="Review website leads" detail="Open inquiries needing attention" value={metrics.newWebsiteLeads} route="/marketing" navigate={navigate} urgent />
             <ActionRow icon={ReceiptText} label="Collect unpaid invoices" detail="Open balances ready for follow-up" value={metrics.unpaidInvoices} route="/invoices" navigate={navigate} urgent />
             <ActionRow icon={MessageSquareText} label="Review exceptions" detail="Invoice QR requests are already counted" value={metrics.reviewFollowUps} route="/field" navigate={navigate} urgent />
             <ActionRow icon={UsersRound} label="Follow up with customers" detail="Follow-up date is today or earlier" value={metrics.dueFollowUps} route="/marketing" navigate={navigate} urgent />

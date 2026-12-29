@@ -181,3 +181,33 @@ test('Return program respects service dates, segment and existing protections', 
     assert.equal(followups({ ...closed, ...changes }, due).length, 0)
   assert.ok(today())
 })
+import { openRequests } from '../src/lib/inquiries.mjs'
+test('Today excludes internal tests and confirmed historical service, holds manual reviews and class requests', () => {
+  const check = {
+    ...data,
+    settings: [p, { id: 'inquiry-a', outcome: 'check' }],
+  }
+  assert.equal(openRequests(check).length, 1)
+  assert.equal(followups(check, one).length, 0)
+  assert.equal(
+    openRequests({
+      ...closed,
+      settings: [p, { id: 'inquiry-a', outcome: 'served' }],
+    }).length,
+    0,
+  )
+  assert.equal(
+    openRequests({ ...data, customers: [{ ...c, firstName: 'Test' }] }).length,
+    0,
+  )
+  assert.equal(
+    followups(
+      {
+        ...data,
+        leadAlerts: [{ ...a, serviceType: 'knife_skills_intensive' }],
+      },
+      one,
+    ).length,
+    0,
+  )
+})

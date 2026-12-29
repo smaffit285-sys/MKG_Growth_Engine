@@ -51,6 +51,25 @@ const testRecord = (v) =>
   /\b(test|testing|dummy|demo|sample|coondog|qa|cutover|verification)\b/i.test(
     v,
   )
+export function openRequests(data, day = today()) {
+  const { items } = history(data, day)
+  return items
+    .filter(
+      (e) => e.a.status === 'new' && ['unknown', 'check'].includes(e.status),
+    )
+    .map((e) => e.a)
+}
+export function relevantInquiry(a) {
+  const label = [a.serviceType, a.source].join(' ').replaceAll('_', ' ')
+  return (
+    !/class|course|skills|workshop|gift card|training|lesson|general|club|experience/i.test(
+      label,
+    ) &&
+    /sharpen|knives|repair|restaurant|residential|mail.in|home|commercial|pickup|drop.off|first knife|photo review|service window/i.test(
+      label,
+    )
+  )
+}
 export function history(data, day = today()) {
   const model = analyze(data, day)
   const controls = new Map((data.settings || []).map((x) => [x.id, x]))
@@ -143,7 +162,7 @@ export function history(data, day = today()) {
     if (possible.length) {
       e.visit = possible[0]
       used.add(e.visit.id)
-      if (e.status !== 'served') e.status = 'linked'
+      if (e.status !== 'served' && !e.override.outcome) e.status = 'linked'
     } else if (
       e.status === 'unknown' &&
       (e.row.receipts.length || e.row.visits.length)
@@ -169,7 +188,15 @@ export function followups(data, day = today()) {
       p.approval ||
       c.status === 'scheduled' ||
       c.status === 'booked'
-    if (blocked) continue
+    if (
+      blocked ||
+      leads.some(
+        (e) =>
+          e.status === 'booked' ||
+          (e.status === 'check' && e.override.outcome === 'check'),
+      )
+    )
+      continue
     const replies = [...controls.values()].filter(
       (v) => v.id.startsWith('reply-') && phone(v.from) === mobile,
     )
@@ -208,6 +235,7 @@ export function followups(data, day = today()) {
       !newest ||
       !newest.date ||
       newest.ignore ||
+      !relevantInquiry(newest.a) ||
       newest.synthetic ||
       newest.conflict ||
       r.receipts.length ||
@@ -227,7 +255,7 @@ export function followups(data, day = today()) {
       !a.customerId
     )
       continue
-    if (leads.some((e) => e.status === 'booked' || e.status === 'served'))
+    if (leads.some((e) => ['booked', 'served', 'check'].includes(e.status)))
       continue
     const base = { customerId: c.id, mobile, origin: date, alertId: a.id }
     if (
@@ -247,10 +275,7 @@ export function followups(data, day = today()) {
     }
     if (
       !['booking_request', 'form_submission'].includes(a.eventType) ||
-      !a.popupVersion ||
-      !/sharpen|knife|knives|repair|restaurant|residential|mail.in|home|commercial|pickup|drop.off/i.test(
-        [a.serviceType, a.source].join(' '),
-      )
+      !a.popupVersion
     )
       continue
     for (const [index, delay] of [1, 4, 10].entries()) {

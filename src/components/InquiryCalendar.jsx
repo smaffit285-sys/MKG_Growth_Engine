@@ -11,6 +11,7 @@ import {
   groups,
   titles,
   campaignId,
+  relevantInquiry,
 } from '../lib/inquiries.mjs'
 import { plus, segments, permissionBlock } from '../lib/growth.mjs'
 
@@ -362,6 +363,8 @@ export default function InquiryCalendar({ data, day, owner }) {
                 const { a, label, row, date, status, visit, override } = e
                 const canReactivate =
                   status === 'no' &&
+                  relevantInquiry(a) &&
+                  items.find((x) => x.row === row) === e &&
                   date &&
                   plus(date, 14) <= day &&
                   row &&
@@ -409,6 +412,9 @@ export default function InquiryCalendar({ data, day, owner }) {
                         {outcomes[status]}{' '}
                         {visit ? ' · ' + visit.serviceDate : ''}
                       </p>
+                      {override.outcome === 'check' && (
+                        <small>Manual review required · outreach held</small>
+                      )}
                       {override.revisit && (
                         <small>One-time check · {override.revisit}</small>
                       )}
@@ -423,11 +429,13 @@ export default function InquiryCalendar({ data, day, owner }) {
                         }
                       >
                         <option value="">Automatic</option>
-                        {['served', 'no', 'booked', 'excluded'].map((k) => (
-                          <option value={k} key={k}>
-                            {outcomes[k]}
-                          </option>
-                        ))}
+                        {['served', 'no', 'check', 'booked', 'excluded'].map(
+                          (k) => (
+                            <option value={k} key={k}>
+                              {outcomes[k]}
+                            </option>
+                          ),
+                        )}
                       </select>
                     )}
                     {canReactivate && (
