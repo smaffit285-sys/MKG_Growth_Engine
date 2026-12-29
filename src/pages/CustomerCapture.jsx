@@ -1,6 +1,7 @@
+import {lookup} from '../lib/lookup'
 import { useState } from 'react'
 import { db } from '../lib/firebase'
-import { collection, doc, query, where, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore'
+import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore'
 import { QRCodeSVG } from 'qrcode.react'
 import { COLLECTIONS, EVENT_TYPES, LEAD_ALERT_STATUS } from '../lib/schema'
 import { BRAND } from '../lib/brand'
@@ -48,9 +49,7 @@ export default function CustomerCapture() {
     setLoading(true)
     setError('')
     try {
-      const dupQ = query(collection(db, COLLECTIONS.CUSTOMERS), where('phone', '==', form.phone))
-      const dupSnap = await getDocs(dupQ)
-      if (!dupSnap.empty) {
+      if((await lookup({phone:form.phone})).registered){
         setError(`This phone number is already registered. Text SHARP to ${BRAND.phoneDisplay} if you need help scheduling.`)
         setLoading(false)
         return
@@ -79,7 +78,7 @@ export default function CustomerCapture() {
         notes: form.notes,
         createdAt: serverTimestamp(),
         lastActivity: serverTimestamp(),
-        marketingConsent: true,
+        marketingConsent: false,
         freeSharpeningRedeemed: false,
         referredBy: null,
       })
@@ -88,7 +87,7 @@ export default function CustomerCapture() {
       batch.set(leadAlertDoc, {
         customerId: customerDoc.id,
         status: LEAD_ALERT_STATUS.NEW,
-        alertType: 'new_registration',
+        popupVersion:1,eventId:eventDoc.id,alertType: 'new_registration',
         ownerPhone: OWNER_PHONE,
         ownerSmsBody,
         customerName: `${form.firstName} ${form.lastName}`,
@@ -102,6 +101,7 @@ export default function CustomerCapture() {
       batch.set(eventDoc, {
         eventType: EVENT_TYPES.CUSTOMER_CREATED,
         customerId: customerDoc.id,
+        details:{notes:form.notes||'',knifeCount:form.knifeCount||'',preferredTiming:form.preferredTiming||''},
         metadata: {
           source: 'public_register',
           serviceType: form.serviceType,
@@ -173,7 +173,7 @@ export default function CustomerCapture() {
           <div><label className="block text-gray-400 text-sm mb-1">Preferred timing</label><input name="preferredTiming" value={form.preferredTiming} onChange={handleChange} className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-orange-500" placeholder="Today, this weekend, after 6pm, etc." /></div>
           <div><label className="block text-gray-400 text-sm mb-1">Notes</label><textarea name="notes" value={form.notes} onChange={handleChange} className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-orange-500 min-h-20" placeholder="Tell us anything helpful: pickup, drop-off, restaurant, knife condition, etc." /></div>
           <button type="submit" disabled={loading} className="btn-primary w-full disabled:opacity-50">{loading ? 'Saving your spot…' : 'Register and schedule'}</button>
-          <p className="text-gray-500 text-xs text-center">By registering, you agree that {BRAND.businessName} may contact you about sharpening, scheduling, rewards, and related offers.</p>
+          <p className="text-gray-500 text-xs text-center">{BRAND.businessName} will use these details to respond to your service request.</p>
         </form>
       </div>
     </div>

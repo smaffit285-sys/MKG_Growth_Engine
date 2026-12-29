@@ -1,6 +1,8 @@
 import PageHeader from '../components/PageHeader'
 
 const questions = [
+  ['How do I handle Sharp After Dark?', 'Confirm the restaurant’s overnight pickup window and return time. Save the completed service once. Recurring agreements use their own schedule.'],
+  ['How do I manage Miami Knife Club?', 'Use Service preferences on the customer profile to record membership, billing terms and check-in interval. Members are excluded from standard rebooking texts.'],
   ['Which path should I choose?', 'Use Non-commercial for household, individual, mail-in, and one-off customers. Use Commercial for restaurants, hotels, caterers, clubs, and recurring knife fleets.'],
   ['Where do I create a quote or service record?', 'Open the Launchpad and choose Start quote or service. Select an existing customer or create a new one, add line items, then save.'],
   ['Can I create both consumer and commercial invoices?', 'Yes. The invoice builder supports B2C and B2B invoices, custom line items, discounts, payment status, recurring cadence, payment links, QR codes, text, email, and print/PDF.'],

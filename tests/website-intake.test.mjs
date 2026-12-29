@@ -172,3 +172,19 @@ test('photo retrieval requires a valid owner/admin role before access', async ()
   await handler({method:'GET',headers:{authorization:'Bearer test'},query:{}},staff)
   assert.equal(staff.statusCode,403)
 })
+
+test('Push follows a committed customer, photo and inquiry exactly once. Missing photos never alert.',async()=>{
+ const {database,rows}=mockDatabase()
+ const eventId='photo:request123',sessionId='session:abcdefgh',bytes=Buffer.from([255,216,255,15])
+ const calls=[]
+ const handler=createWebsiteIntakeHandler({getDatabase:async()=>database,verifyToken:async()=>{},notify:async()=>({sent:false}),push:async(db,id,event,n)=>{
+ calls.push([rows.has('customers/'+id),rows.get('customerEvents/'+event)?.attachments?.length,rows.get('leadAlerts/'+event+':alert')?.customerId===id,n])
+ }})
+ const req={method:'POST',headers:{},body:{eventId,sessionId,eventType:'booking_request',source:'website',photoSlots:[0]}}
+ const first=mockResponse()
+ await handler(req,first)
+ assert.equal(first.statusCode,422);assert.equal(calls.length,0)
+ await storePhotoChunk(database,{eventId,sessionId,index:0,slot:0,totalBytes:4,data:bytes.toString('base64'),mediaType:'image/jpeg'})
+ await handler(req,mockResponse());await handler(req,mockResponse())
+ assert.deepEqual(calls,[[true,1,true,1]])
+})

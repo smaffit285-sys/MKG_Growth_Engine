@@ -33,7 +33,7 @@ service cloud.firestore {
 
     match /customers/{customerId} {
       allow create: if true;
-      allow read: if true;
+      allow read: if isOperator();
       allow update, delete: if isWriter();
     }
 

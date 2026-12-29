@@ -1,3 +1,4 @@
+import RequestAlerts from './RequestAlerts'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -48,6 +49,7 @@ const NAV_GROUPS = [
   {
     label: 'Grow',
     items: [
+      { path: '/marketing', label: 'Marketing', icon: Gauge },
       { path: '/referrals', label: 'Referrals', icon: UserRoundPlus },
       { path: '/reviews', label: 'Reviews', icon: MessageSquareText },
       { path: '/ugc', label: 'Customer posts', icon: Images },
@@ -104,7 +106,7 @@ export default function Layout({ children }) {
   const pageName = PAGE_NAMES[location.pathname] || (location.pathname.startsWith('/customer/') ? 'Customer' : 'Growth Engine')
 
   return (
-    <div className="app-shell">
+    <div className="app-shell"><RequestAlerts/>
       <header className="mobile-header">
         <button className="icon-button" onClick={() => setMobileOpen(true)} aria-label="Open navigation">
           <Menu size={24} />

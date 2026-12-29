@@ -10,7 +10,7 @@
         "test:intake": "node --test tests/website-intake.test.mjs",
         "test:product": "node --test tests/product-shell.test.mjs",
         "test:tenant": "node --test tests/tenant-config.test.mjs",
-        "test": "npm run test:intake && npm run test:product && npm run test:tenant && npm run test:proof",
+        "test": "npm run test:intake && npm run test:product && npm run test:tenant && npm run test:proof && node --test tests/growth.test.mjs tests/gift-cards.test.mjs",
         "preview": "vite preview",
         "test:proof": "node --test tests/public-proof.test.mjs"
     },
@@ -24,7 +24,9 @@
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
         "react-router-dom": "^7.18.4",
-        "stripe": "^23.4.0"
+        "stripe": "^23.4.0",
+        "twilio": "^6.4.1",
+        "web-push": "^4.0.0"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

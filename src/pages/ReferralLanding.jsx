@@ -1,11 +1,9 @@
+import {lookup} from '../lib/lookup'
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import { db } from '../lib/firebase'
 import {
   collection,
-  query,
-  where,
-  getDocs,
   doc,
   serverTimestamp,
   writeBatch,
@@ -34,12 +32,8 @@ export default function ReferralLanding() {
   useEffect(() => {
     async function lookupReferrer() {
       try {
-        const q = query(collection(db, 'customers'), where('referralCode', '==', referralCode))
-        const snap = await getDocs(q)
-        if (!snap.empty) {
-          const doc = snap.docs[0]
-          setReferrer({ id: doc.id, ...doc.data() })
-        }
+        const found=await lookup({referralCode})
+        if(found.id)setReferrer(found)
       } catch (e) {
         console.error(e)
       } finally {
@@ -63,9 +57,7 @@ export default function ReferralLanding() {
     setSubmitting(true)
     setError('')
     try {
-      const dupQ = query(collection(db, 'customers'), where('phone', '==', form.phone))
-      const dupSnap = await getDocs(dupQ)
-      if (!dupSnap.empty) {
+      if((await lookup({phone:form.phone})).registered){
         setError('This phone number is already a member!')
         setSubmitting(false)
         return
@@ -86,7 +78,7 @@ export default function ReferralLanding() {
         membershipTier: 'standard',
         createdAt: serverTimestamp(),
         lastActivity: serverTimestamp(),
-        marketingConsent: true,
+        marketingConsent: false,
         freeSharpeningRedeemed: false,
         referredBy: referralCode || null,
       })
@@ -117,6 +109,9 @@ export default function ReferralLanding() {
           createdAt: serverTimestamp(),
         })
       }
+      const event=doc(collection(db,'customerEvents'))
+      batch.set(event,{customerId:customerRef.id,eventType:'referral_request',source:'referral',createdAt:serverTimestamp()})
+      batch.set(doc(collection(db,'leadAlerts')),{customerId:customerRef.id,eventId:event.id,popupVersion:1,status:'new',source:'referral',createdAt:serverTimestamp()})
       await batch.commit()
       setSuccess({ referralCode: newCode, firstName: form.firstName })
     } catch (e) {

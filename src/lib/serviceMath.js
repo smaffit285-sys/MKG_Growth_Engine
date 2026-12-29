@@ -1,4 +1,4 @@
-import { DISCOUNT_TYPES, PAYMENT_STATUS, SERVICE_LINE_ITEM_TYPES } from './schema'
+import { DISCOUNT_TYPES, PAYMENT_STATUS, SERVICE_LINE_ITEM_TYPES } from './schema.js'
 
 export const KNIFE_COUNT_PRICES = {
   0: 80,
@@ -26,6 +26,9 @@ export const KNIFE_COUNT_PRICES = {
 
 export const SERVICE_ITEM_PRESETS = [
   { label: 'Restaurant knife count', type: SERVICE_LINE_ITEM_TYPES.KNIFE_COUNT, unit: 'knives', unitPrice: 0, priceMode: 'knife_count' },
+  { label: 'Standard knife up to 6″',type:'standard_knife',unit:'knife',unitPrice:9 },
+  { label: 'Standard knife 7″',type:'standard_7',unit:'knife',unitPrice:10.5 },
+  { label: 'Standard knife 8″',type:'standard_8',unit:'knife',unitPrice:12 },
   { label: 'Stamped knife repair', type: SERVICE_LINE_ITEM_TYPES.STAMPED_REPAIR, unit: 'repair', unitPrice: 4 },
   { label: 'Forged knife repair', type: SERVICE_LINE_ITEM_TYPES.FORGED_REPAIR, unit: 'repair', unitPrice: 7 },
   { label: 'Japanese knife repair', type: SERVICE_LINE_ITEM_TYPES.JAPANESE_REPAIR, unit: 'repair', unitPrice: 8 },
@@ -87,7 +90,7 @@ export function formatLineItemRate(item = {}) {
   return `$${Number(item.unitPrice || 0).toFixed(2)}`
 }
 
-export function calculateServiceTotals({ items = [], discountType = DISCOUNT_TYPES.FLAT, discountValue = 0, roundDown = false, amountPaid = 0 }) {
+export function calculateServiceTotals({ lineItems = [], items = lineItems, discountType = DISCOUNT_TYPES.FLAT, discountValue = 0, roundDown = false, amountPaid = 0 }) {
   const subtotal = items.reduce((sum, item) => sum + calculateLineItemTotal(item), 0)
   const requestedDiscount = discountType === DISCOUNT_TYPES.PERCENT
     ? subtotal * (Math.abs(Number(discountValue || 0)) / 100)

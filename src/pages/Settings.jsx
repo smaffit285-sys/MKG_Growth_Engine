@@ -1,3 +1,4 @@
+import {DeviceAlerts} from '../components/RequestAlerts'
 import { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { db } from '../lib/firebase'
@@ -105,6 +106,7 @@ export default function Settings() {
     <div className="p-6 space-y-6 max-w-2xl">
       <h1 className="text-2xl font-bold text-orange-400 tracking-tight">Settings</h1>
 
+      <Card title="New request notifications"><DeviceAlerts/></Card>
       <Card title="Phone Shortcuts">
         <div className="space-y-3 text-sm">
           <div className="bg-zinc-800 rounded-xl p-3">

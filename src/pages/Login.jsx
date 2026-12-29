@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate,useLocation } from 'react-router-dom'
 import { ArrowRight, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { BRAND } from '../lib/brand'
@@ -10,6 +10,7 @@ export default function Login() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+  const dest=useLocation().state?.from
   const { login } = useAuth()
 
   const handleSubmit = async (e) => {
@@ -18,7 +19,7 @@ export default function Login() {
     setLoading(true)
     try {
       await login(email, password)
-      navigate('/dashboard')
+      navigate(dest?.startsWith('/customer/')?dest:'/dashboard',{replace:true})
     } catch {
       setError('Invalid email or password.')
     } finally {

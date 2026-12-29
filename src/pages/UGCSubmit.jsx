@@ -1,12 +1,10 @@
+import {lookup} from '../lib/lookup'
 import { useState, useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CircleCheckBig } from 'lucide-react'
 import { db } from '../lib/firebase'
 import {
   collection,
-  query,
-  where,
-  getDocs,
   addDoc,
   serverTimestamp,
 } from 'firebase/firestore'
@@ -31,11 +29,8 @@ export default function UGCSubmit() {
     async function lookupCustomer() {
       if (!referralCode) { setLoadingCustomer(false); return }
       try {
-        const q = query(collection(db, 'customers'), where('referralCode', '==', referralCode))
-        const snap = await getDocs(q)
-        if (!snap.empty) {
-          setCustomer({ id: snap.docs[0].id, ...snap.docs[0].data() })
-        }
+        const found=await lookup({referralCode})
+        if(found.id)setCustomer(found)
       } catch (e) {
         console.error(e)
       } finally {

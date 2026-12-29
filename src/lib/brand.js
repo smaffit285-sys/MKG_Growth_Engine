@@ -22,6 +22,7 @@ export function createBrand(env = {}) {
     email: configured(env, 'VITE_BRAND_EMAIL', 'miamiknifeguy@gmail.com'),
     tagline: configured(env, 'VITE_BRAND_TAGLINE', 'On the cutting edge since 2009'),
     socialHandle: configured(env, 'VITE_BRAND_SOCIAL_HANDLE', '@MiamiKnifeGuy'),
+    reviewUrl: configured(env, 'VITE_BRAND_REVIEW_URL', websiteUrl.includes('miamiknifeguy.com') ? 'https://www.google.com/maps/place/Miami+Knife+Guy/@26.0911541,-80.2454439,9z/data=!3m1!4b1!4m6!3m5!1s0xa7ab485ee4b470eb:0x9e750736e273b955!8m2!3d26.091154!4d-80.2454439' : websiteUrl+'/review/'),
     reviewRequest: configured(env, 'VITE_BRAND_REVIEW_REQUEST', 'An honest review of your experience is always appreciated.'),
   })
 }

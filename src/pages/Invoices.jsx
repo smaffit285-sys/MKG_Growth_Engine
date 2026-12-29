@@ -1,3 +1,5 @@
+import {doc,runTransaction} from 'firebase/firestore'
+import {balance,matchContact,name} from '../lib/growth.mjs'
 import { addDoc, collection, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -71,6 +73,9 @@ export default function Invoices() {
   const [signatureName, setSignatureName] = useState('')
   const [items, setItems] = useState([emptyItem])
   const [saved, setSaved] = useState(false)
+  const [customers,setCustomers]=useState([])
+  const [chosen,choose]=useState('')
+  useEffect(()=>onSnapshot(collection(db,'customers'),snap=>setCustomers(snap.docs.map(d=>({...d.data(),id:d.id})))),[])
   const [invoiceHistory, setInvoiceHistory] = useState([])
   const [invoiceSearch, setInvoiceSearch] = useState('')
 
@@ -139,6 +144,7 @@ export default function Invoices() {
   }
 
   function loadInvoice(inv) {
+    choose(inv.customerId||'')
     setInvoiceType(inv.invoiceType || INVOICE_TYPES.B2C)
     setStatus(INVOICE_STATUS.DRAFT)
     setPaymentStatus(PAYMENT_STATUS.UNPAID)
@@ -161,9 +167,25 @@ export default function Invoices() {
     setItems(inv.items?.length ? inv.items : [emptyItem])
   }
 
+  async function settle(inv){
+    if(!window.confirm('Record receipt of $'+balance(inv).toFixed(2)+' for '+inv.invoiceNumber+'?'))return
+    try{await runTransaction(db,async tx=>{
+      const ref=doc(db,'invoices',inv.id), data=(await tx.get(ref)).data()
+      if(!data||balance(data)!==balance(inv)||data.total!==inv.total)throw new Error('Invoice changed. Check the latest balance.')
+      const patch={paymentStatus:'paid',status:'paid',amountPaid:data.total,balanceDue:0,updatedAt:serverTimestamp()}
+      if(data.serviceRecordId){
+        const serviceRef=doc(db,'serviceRecords',data.serviceRecordId),service=(await tx.get(serviceRef)).data()
+        if(!service||service.invoiceId!==inv.id||service.total!==data.total)throw new Error('Check the linked service before settling.')
+        tx.update(serviceRef,patch)
+      }
+      tx.update(ref,patch)
+      tx.set(doc(collection(db,'customerEvents')),{customerId:data.customerId||null,eventType:'invoice_paid',metadata:{invoiceId:inv.id,received:balance(data)},createdAt:serverTimestamp()})
+    })}catch(e){window.alert(e.message)}
+  }
   async function saveInvoice() {
     const invoiceNumber = `${MKG_BRAND.shorthand}-${Date.now()}`
     await addDoc(collection(db, COLLECTIONS.INVOICES), {
+      customerId:chosen||matchContact({customerPhone,customerEmail,businessName},customers)?.id||null,
       invoiceNumber,
       invoiceType,
       customerName,
@@ -180,10 +202,10 @@ export default function Invoices() {
       taxRate: Number(taxRate || 0),
       taxAmount: totals.tax,
       total: totals.total,
-      amountPaid: Number(amountPaid || 0),
-      balanceDue: totals.balanceDue,
-      status,
-      paymentStatus,
+      amountPaid:paymentStatus==='paid'||status==='paid'?totals.total:Number(amountPaid||0),
+      balanceDue:paymentStatus==='paid'||status==='paid'?0:totals.balanceDue,
+      status:paymentStatus==='paid'&&status!=='void'?'paid':status,
+      paymentStatus:status==='paid'&&paymentStatus!=='refunded'?'paid':paymentStatus,
       primaryPaymentMethod,
       paymentOptions,
       recurring,
@@ -210,6 +232,7 @@ export default function Invoices() {
           <section className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
             <h2 className="text-orange-400 font-semibold">Invoice Details</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Existing customer"><select className="field" value={chosen} onChange={e=>{const c=customers.find(x=>x.id===e.target.value);choose(e.target.value);if(c){setBusinessName(c.businessName||'');setInvoiceType(c.businessName?'b2b':'b2c');setCustomerName(c.contactName||name(c));setCustomerPhone(c.phone||'');setCustomerEmail(c.email||'')}}}><option value="">Match by phone or email</option>{customers.map(c=><option value={c.id} key={c.id}>{name(c)||'Unnamed'} · {c.phone}</option>)}</select></Field>
               <Field label="Invoice Type"><select value={invoiceType} onChange={e => setInvoiceType(e.target.value)} className="field"><option value="b2c">B2C</option><option value="b2b">B2B</option></select></Field>
               <Field label="Invoice Status"><select value={status} onChange={e => setStatus(e.target.value)} className="field">{Object.values(INVOICE_STATUS).map(s => <option key={s}>{s}</option>)}</select></Field>
               <Field label="Payment Status"><select value={paymentStatus} onChange={e => setPaymentStatus(e.target.value)} className="field">{Object.values(PAYMENT_STATUS).map(s => <option key={s}>{s}</option>)}</select></Field>
@@ -276,7 +299,7 @@ export default function Invoices() {
             <h2 className="text-orange-400 font-semibold">Invoice History</h2>
             <input value={invoiceSearch} onChange={e => setInvoiceSearch(e.target.value)} placeholder="Search invoices" className="field w-full" />
             <div className="space-y-2 max-h-96 overflow-y-auto">
-              {filteredInvoices.map(inv => <button key={inv.id} onClick={() => loadInvoice(inv)} className="w-full text-left bg-zinc-950 border border-zinc-800 rounded-xl p-3 hover:border-orange-500"><div className="flex justify-between gap-3"><span className="text-white font-medium">{inv.businessName || inv.customerName || inv.invoiceNumber}</span><span className="text-orange-400">${Number(inv.total || 0).toFixed(2)}</span></div><p className="text-xs text-zinc-500">{inv.invoiceNumber} • {inv.status} • {inv.paymentStatus}</p></button>)}
+              {filteredInvoices.map(inv => <div key={inv.id}><button onClick={() => loadInvoice(inv)} className="w-full text-left bg-zinc-950 border border-zinc-800 rounded-xl p-3 hover:border-orange-500"><div className="flex justify-between gap-3"><span className="text-white font-medium">{inv.businessName || inv.customerName || inv.invoiceNumber}</span><span className="text-orange-400">${Number(inv.total || 0).toFixed(2)}</span></div><p className="text-xs text-zinc-500">{inv.invoiceNumber} • {inv.status} • {inv.paymentStatus}</p></button>{balance(inv)>0&&<button className="btn-secondary" onClick={()=>settle(inv)}>Mark balance paid · ${balance(inv).toFixed(2)}</button>}</div>)}
             </div>
           </section>
         </div>
@@ -344,7 +367,7 @@ function InvoicePreview({ invoiceType, customerName, businessName, customerPhone
       </div>
       {paymentOptions.length > 0 && <div className="mt-4 p-3 bg-zinc-100 rounded-xl text-sm"><p className="font-semibold">Payment Options</p><div className="space-y-2 mt-2">{paymentOptions.map(([method, option]) => <div key={method} className={method === primaryPaymentMethod ? 'border-l-4 border-orange-500 pl-2' : ''}><p className="font-semibold">{option.label}{method === primaryPaymentMethod ? ' — Preferred' : ''}</p>{option.value && <p className="break-all">{option.value}</p>}<p className="text-zinc-600">{option.instructions}</p></div>)}</div><div className="mt-4 flex justify-center"><QRCodeCanvas value={qrValue || MKG_BRAND.businessName} size={132} /></div><p className="text-center text-xs text-zinc-500 mt-2">Scan for preferred payment details</p></div>}
       {notes && <div className="mt-4 text-sm"><p className="font-semibold">Notes</p><p className="text-zinc-600 whitespace-pre-wrap">{notes}</p></div>}
-      <div className="mt-4 p-3 bg-zinc-100 rounded-xl text-sm"><p className="font-semibold">Review Request</p><p className="text-zinc-700">{MKG_BRAND.reviewRequest}</p></div>
+      <div className="mt-4 p-3 bg-zinc-100 rounded-xl text-sm"><p className="font-semibold">Google review</p><QRCodeCanvas value={MKG_BRAND.reviewUrl} size={112} includeMargin /><p className="text-zinc-700">{MKG_BRAND.reviewRequest}</p></div>
       <div className="mt-8 border-t pt-4 text-sm"><p className="text-zinc-500">Accepted By</p><p className="font-semibold min-h-6">{signatureName || '____________________________'}</p></div>
     </div>
   )

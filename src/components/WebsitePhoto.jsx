@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 
-export default function WebsitePhoto({ eventId, photo }) {
+export default function WebsitePhoto({ eventId, photo,auto=false }) {
   const { currentUser, userRole } = useAuth()
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
@@ -17,6 +17,12 @@ export default function WebsitePhoto({ eventId, photo }) {
       if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
     }
   }, [])
+  const openButton=useRef(null)
+  useEffect(()=>{
+    if(!auto||!currentUser||!['owner','admin'].includes(userRole))return
+    const timer=setTimeout(()=>openButton.current?.click(),0)
+    return ()=>clearTimeout(timer)
+  },[auto,currentUser,userRole,eventId,photo.id])
   if (!['owner', 'admin'].includes(userRole)) return <p className="text-zinc-500 text-xs">Photo available to owner/admin only.</p>
   async function openPhoto() {
     if (!currentUser || busy) return
@@ -52,7 +58,7 @@ export default function WebsitePhoto({ eventId, photo }) {
   return <div className="rounded-lg border border-zinc-800 bg-zinc-900 p-3 space-y-2">
     <p className="text-sm text-white break-all">{photo.name}</p>
     <p className="text-xs text-zinc-400">{(photo.size / 1024).toFixed(0)} KB · Original file</p>
-    {!url && <button type="button" disabled={busy} onClick={openPhoto} className="text-sm font-semibold text-orange-400 hover:underline">{busy ? 'Loading private photo…' : 'View photo'}</button>}
+    {!url && <button ref={openButton} type="button" disabled={busy} onClick={openPhoto} className="text-sm font-semibold text-orange-400 hover:underline">{busy ? 'Loading private photo…' : 'View photo'}</button>}
     {url && <>
       {previewable && <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={photo.name} className="w-full max-h-64 object-contain bg-zinc-950 rounded" /></a>}
       <a href={url} download={photo.name} className="text-sm font-semibold text-orange-400 hover:underline">Download original</a>

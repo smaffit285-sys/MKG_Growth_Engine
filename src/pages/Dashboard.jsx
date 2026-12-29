@@ -17,8 +17,10 @@ import {
 import PageHeader from '../components/PageHeader'
 import { BRAND } from '../lib/brand'
 import { db } from '../lib/firebase'
-import { ACCOUNT_STATUS, COLLECTIONS, CONTENT_STAGES, INVOICE_STATUS, PAYMENT_STATUS, REVIEW_STATUS, TRUST_STAGES } from '../lib/schema'
+import { ACCOUNT_STATUS, COLLECTIONS, CONTENT_STAGES, REVIEW_STATUS, TRUST_STAGES } from '../lib/schema'
 
+import {requestLink} from '../lib/requests.mjs'
+import {analyze,balance} from '../lib/growth.mjs'
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 
 function Skeleton({ className = '' }) {
@@ -72,7 +74,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     const collections = [
-      ['customers', COLLECTIONS.CUSTOMERS, 500],
+      ['customers', COLLECTIONS.CUSTOMERS, 500],['settings','settings',0],
       ['referrals', 'referrals', 100],
       ['reviews', 'reviewSubmissions', 100],
       ['ugc', 'ugcSubmissions', 100],
@@ -96,7 +98,7 @@ export default function Dashboard() {
       }
     }
     const unsubs = collections.map(([key, name, cap]) => {
-      const source = query(collection(db, name), orderBy('createdAt', 'desc'), limit(cap))
+      const source = ['services','settings','customers','commercial','invoices','leadAlerts'].includes(key)?collection(db,name):query(collection(db, name), orderBy('createdAt', 'desc'), limit(cap))
       return onSnapshot(source, snapshot => {
         setData(previous => ({ ...previous, [key]: snapshot.docs.map(document => ({ id: document.id, ...document.data() })) }))
         finishOne()
@@ -113,23 +115,23 @@ export default function Dashboard() {
     const weekAgo = new Date()
     weekAgo.setDate(weekAgo.getDate() - 7)
     const weekAgoSeconds = Timestamp.fromDate(weekAgo).seconds
-    const today = new Date().toISOString().slice(0, 10)
-    const outstanding = data.invoices.filter(invoice => ![INVOICE_STATUS.PAID, INVOICE_STATUS.VOID].includes(invoice.status) && invoice.paymentStatus !== PAYMENT_STATUS.PAID)
+    const model=analyze(data)
+    const outstanding = data.invoices.filter(invoice => balance(invoice)>0)
     return {
       customers: data.customers.length,
       newThisWeek: data.customers.filter(customer => customer.createdAt?.seconds >= weekAgoSeconds).length,
       services: data.services.length,
-      outstandingValue: outstanding.reduce((sum, invoice) => sum + Number(invoice.balanceDue || invoice.total || 0), 0),
+      outstandingValue: outstanding.reduce((sum, invoice) => sum + balance(invoice), 0),
       unpaidInvoices: outstanding.length,
       activeCommercial: data.commercial.filter(account => account.accountStatus === ACCOUNT_STATUS.ACTIVE).length,
       pipelineValue: data.commercial.filter(account => ![ACCOUNT_STATUS.LOST, ACCOUNT_STATUS.PAUSED].includes(account.accountStatus)).reduce((sum, account) => sum + Number(account.monthlyValue || 0), 0),
       proposals: data.commercial.filter(account => account.trustStage === TRUST_STAGES.PROPOSAL_SENT).length,
-      reviewFollowUps: data.services.filter(service => [REVIEW_STATUS.FOLLOW_UP_NEEDED, REVIEW_STATUS.NOT_REQUESTED].includes(service.reviewStatus)).length,
-      dueFollowUps: data.customers.filter(customer => customer.nextFollowUpDate && customer.nextFollowUpDate <= today).length,
+      reviewFollowUps: data.services.filter(service => service.reviewStatus===REVIEW_STATUS.FOLLOW_UP_NEEDED||service.growthVersion&&service.reviewStatus===REVIEW_STATUS.NOT_REQUESTED).length,
+      dueFollowUps: model.due.length,
       reviewsPending: data.reviews.filter(review => (review.status || 'pending') === 'pending').length,
       ugcPending: data.ugc.filter(post => (post.status || 'pending') === 'pending').length,
       contentIdeas: data.content.filter(content => content.stage !== CONTENT_STAGES.PUBLISHED).length,
-      newWebsiteLeads: data.leadAlerts.filter(alert => alert.status === 'new').length,
+      newWebsiteLeads: model.leads.length,
       failedNotifications: data.leadAlerts.filter(alert => ['failed', 'unconfigured', 'fallback_sent'].includes(alert.notificationStatus)).length,
     }
   }, [data])
@@ -159,6 +161,7 @@ export default function Dashboard() {
         title={`${greeting}.`}
         description="Start with the next customer-facing action. Everything else can wait."
         actions={<>
+          <button onClick={()=>navigate('/marketing')} className="btn-secondary">Marketing & retention</button>
           <button onClick={() => navigate('/field')} className="btn-primary"><Scissors size={18} /> Start a service</button>
           <button onClick={() => navigate('/customers')} className="btn-secondary"><UsersRound size={18} /> Find a customer</button>
         </>}
@@ -181,10 +184,10 @@ export default function Dashboard() {
         <section className="surface-card p-5 md:p-6" aria-labelledby="priority-title">
           <div className="section-heading"><div><p className="page-eyebrow">Next actions</p><h2 id="priority-title">What needs attention</h2></div><Clock3 size={22} className="text-cyan-300" /></div>
           <div className="mt-4 grid gap-2">
-            <ActionRow icon={UserRoundPlus} label="Review website leads" detail="New website inquiries saved in the CRM" value={metrics.newWebsiteLeads} route="/customers" navigate={navigate} urgent />
+            <ActionRow icon={UserRoundPlus} label="Review website leads" detail="New website inquiries saved in the CRM" value={metrics.newWebsiteLeads} route="/marketing" navigate={navigate} urgent />
             <ActionRow icon={ReceiptText} label="Collect unpaid invoices" detail="Open balances ready for follow-up" value={metrics.unpaidInvoices} route="/invoices" navigate={navigate} urgent />
-            <ActionRow icon={MessageSquareText} label="Ask for reviews" detail="Completed services without a review request" value={metrics.reviewFollowUps} route="/field" navigate={navigate} urgent />
-            <ActionRow icon={UsersRound} label="Follow up with customers" detail="Follow-up date is today or earlier" value={metrics.dueFollowUps} route="/customers" navigate={navigate} urgent />
+            <ActionRow icon={MessageSquareText} label="Review exceptions" detail="Invoice QR requests are already counted" value={metrics.reviewFollowUps} route="/field" navigate={navigate} urgent />
+            <ActionRow icon={UsersRound} label="Follow up with customers" detail="Follow-up date is today or earlier" value={metrics.dueFollowUps} route="/marketing" navigate={navigate} urgent />
             <ActionRow icon={Building2} label="Commercial proposals" detail="Proposals waiting on the next move" value={metrics.proposals} route="/commercial" navigate={navigate} />
             <ActionRow icon={Sparkles} label="Approve customer proof" detail="Reviews and social posts awaiting approval" value={metrics.reviewsPending + metrics.ugcPending} route="/reviews" navigate={navigate} />
           </div>
@@ -199,9 +202,10 @@ export default function Dashboard() {
       <section className="surface-card p-5 md:p-6" aria-labelledby="website-leads-title">
         <div className="section-heading"><div><p className="page-eyebrow">Website intake</p><h2 id="website-leads-title">Recent lead alerts</h2></div></div>
         <div className="mt-4 divide-y divide-sky-100/10">
-          {data.leadAlerts.length === 0 ? <p className="py-4 text-sm text-slate-400">New website requests will appear here.</p> : data.leadAlerts.slice(0, 8).map(alert => (
+          {data.leadAlerts.length === 0 ? <p className="py-4 text-sm text-slate-400">New website requests will appear here.</p> : [...data.leadAlerts].sort((a,b)=>b.createdAt?.seconds-a.createdAt?.seconds).slice(0, 8).map(alert => (
             <div key={alert.id} className="flex flex-wrap items-center gap-3 py-3 text-sm text-slate-200">
               <span className="flex-1">{String(alert.source || alert.eventType || "Website request").replaceAll("_", " ")}</span>
+              {alert.customerId&&<button className="btn-secondary" onClick={()=>navigate(requestLink(alert))}>Open request</button>}
               <span className="text-xs text-slate-400">{alert.status || "new"}</span>
               <span className={["failed", "unconfigured", "fallback_sent"].includes(alert.notificationStatus) ? "text-xs text-amber-300" : "text-xs text-slate-400"}>Email: {alert.notificationStatus || "unknown"}</span>
               <span className="text-xs text-slate-500">{alert.createdAt?.seconds ? new Date(alert.createdAt.seconds * 1000).toLocaleDateString() : ""}</span>

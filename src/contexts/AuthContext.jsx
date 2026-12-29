@@ -38,7 +38,7 @@ export function AuthProvider({ children }) {
       if (snap.exists()) {
         setUserRole(snap.data()?.role || ROLES.READONLY)
       } else {
-        setUserRole(ROLES.OWNER)
+        setUserRole(ROLES.READONLY)
       }
     } catch (error) {
       console.error('Failed to load user role:', error)

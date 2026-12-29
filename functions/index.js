@@ -19,6 +19,8 @@ function getTwilioClient() {
 }
 
 async function sendSMS(to, body) {
+    // Legacy sends stay off while the consent-aware scheduler owns delivery.
+    if (process.env.LEGACY_SMS_ENABLED !== 'true') return;
     const client = getTwilioClient();
     const from = process.env.TWILIO_NUMBER;
     await client.messages.create({ to, from, body });
@@ -216,6 +218,7 @@ const REPLIES = {
 };
 
 exports.handleInboundSMS = onRequest(async (req, res) => {
+    if (process.env.LEGACY_SMS_ENABLED !== "true") return res.status(410).end();
     const body = (req.body.Body || '').trim().toUpperCase();
     const fromPhone = (req.body.From || '').replace(/\D/g, '');
     const db = getFirestore();

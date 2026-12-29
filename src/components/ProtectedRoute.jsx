@@ -1,7 +1,8 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate,useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 
 export default function ProtectedRoute({ children, permission = null }) {
+  const location=useLocation()
   const { currentUser, loading, hasPermission } = useAuth()
 
   if (loading) {
@@ -13,7 +14,7 @@ export default function ProtectedRoute({ children, permission = null }) {
   }
 
   if (!currentUser) {
-    return <Navigate to="/login" replace />
+    return <Navigate to="/login" state={{from:location.pathname+location.search}} replace />
   }
 
   if (permission && !hasPermission(permission)) {

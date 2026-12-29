@@ -6,6 +6,8 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 export default [
   { ignores: ['dist/**', 'functions/**', 'api/**'] },
   js.configs.recommended,
+  {files:["public/request-alerts.js"],languageOptions:{globals:globals.serviceworker}},
+  {files:['server/**/*.mjs','tests/**/*.mjs'],languageOptions:{globals:globals.node}},
   reactHooks.configs.flat['recommended-latest'],
   reactRefresh.configs.vite,
   {

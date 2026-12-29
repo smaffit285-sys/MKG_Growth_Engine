@@ -6,6 +6,7 @@ import Layout from './components/Layout'
 
 const Login = lazy(() => import('./pages/Login'))
 const Launchpad = lazy(() => import('./pages/Launchpad'))
+const Marketing = lazy(() => import('./pages/Marketing'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const ProductCatalog = lazy(() => import('./pages/ProductCatalog'))
 const FAQs = lazy(() => import('./pages/FAQs'))
@@ -52,6 +53,7 @@ export default function App() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<Login />} />
       <Route path="/launch" element={<ProtectedLayout><Launchpad /></ProtectedLayout>} />
+      <Route path="/marketing" element={<ProtectedLayout><Marketing /></ProtectedLayout>} />
       <Route path="/dashboard" element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
       <Route path="/catalog" element={<ProtectedLayout><ProductCatalog /></ProtectedLayout>} />
       <Route path="/faq" element={<ProtectedLayout><FAQs /></ProtectedLayout>} />

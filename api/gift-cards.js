@@ -35,7 +35,7 @@ export default async function handler(req,res){
         const {statusHash,fingerprint,limitKeys,...safe}=o
         return {...safe,cards:items.filter(Boolean)}
       }))
-      return res.status(200).json({orders:results,test:testMode(),checkoutEnabled:configured()})
+      return res.status(200).json({orders:results,test:testMode(),checkoutEnabled:configured()&&Date.now()<END})
     }
     if(action==='redeem')return res.status(200).json(await redeem(db,body,identity.uid))
     if(action==='resend'){

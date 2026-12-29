@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import {inventory} from '../lib/requests.mjs'
+import {useSearchParams,useNavigate, useParams } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import {
   collection,
@@ -18,6 +19,9 @@ import { contactDisplayName, customerDisplayName } from '../lib/serviceMath'
 import { BRAND } from '../lib/brand'
 import WebsitePhoto from '../components/WebsitePhoto'
 
+import {Profile} from '../components/GrowthFields'
+import {balance,collected,phone} from '../lib/growth.mjs'
+import {useProfile} from '../lib/useProfile'
 const TABS = ['Overview', 'Activity', 'Services', 'Invoices', 'Referrals', 'Rewards']
 
 const STATUS_COLORS = {
@@ -43,9 +47,14 @@ function dateLabel(value) {
 export default function CustomerDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const prefs=useProfile(id)
   const [customer, setCustomer] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState('Overview')
+  const [params]=useSearchParams()
+  const request=params.get('request')
+  const [choice,choose]=useState({})
+  const activeTab=choice.key===id+request?choice.tab:request?'Activity':'Overview'
+  const setActiveTab=tab=>choose({key:id+request,tab})
   const [editing, setEditing] = useState(false)
   const [editForm, setEditForm] = useState({})
   const [saving, setSaving] = useState(false)
@@ -114,8 +123,8 @@ export default function CustomerDetail() {
   const stats = useMemo(() => {
     return {
       visits: services.length,
-      lifetimeValue: services.reduce((sum, service) => sum + Number(service.total || 0), 0),
-      unpaid: invoices.filter(invoice => !['paid', 'void'].includes(invoice.paymentStatus || invoice.status)).reduce((sum, invoice) => sum + Number(invoice.balanceDue || 0), 0),
+      lifetimeValue: invoices.reduce((sum, i) => sum + collected(i), 0),
+      unpaid: invoices.reduce((sum,i)=>sum+balance(i),0),
       lastService: services[0],
     }
   }, [services, invoices])
@@ -124,7 +133,7 @@ export default function CustomerDetail() {
     setSaving(true)
     try {
       await updateDoc(doc(db, COLLECTIONS.CUSTOMERS, id), {
-        ...editForm,
+        ...editForm,normalizedPhone:phone(editForm.phone),normalizedEmail:editForm.email.toLowerCase().trim(),
         lastActivity: serverTimestamp(),
       })
       setCustomer(prev => ({ ...prev, ...editForm }))
@@ -138,7 +147,7 @@ export default function CustomerDetail() {
     return <div className="p-6"><div className="h-48 bg-zinc-900 rounded-2xl animate-pulse" /></div>
   }
 
-  if (!customer) {
+  if (!customer||customer.id!==id) {
     return (
       <div className="p-6 text-center">
         <p className="text-zinc-400">Customer not found.</p>
@@ -148,7 +157,7 @@ export default function CustomerDetail() {
   }
 
   const referralUrl = `${BRAND.websiteUrl}/r/${customer.referralCode || ''}`
-  const reviewUrl = customer.referralCode ? `/review?code=${customer.referralCode}` : '/review'
+  const reviewUrl = BRAND.reviewUrl
 
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-5">
@@ -164,7 +173,7 @@ export default function CustomerDetail() {
           <div className="grid grid-cols-2 sm:flex gap-2">
             <button onClick={() => navigate(`/field?customer=${id}`)} className="bg-orange-500 hover:bg-orange-600 text-white rounded-xl px-4 py-2 text-sm">New Service</button>
             <a href={reviewUrl} className="bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl px-4 py-2 text-sm text-center">Review Link</a>
-            {customer.phone && <a href={`sms:${customer.phone}`} className="bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl px-4 py-2 text-sm text-center">Text</a>}
+            {customer.phone && prefs&&!prefs.stop&&!customer.doNotText&&customer.optIn!==false&& <a href={`sms:${customer.phone}`} className="bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl px-4 py-2 text-sm text-center">Text</a>}
           </div>
         </div>
 
@@ -188,6 +197,8 @@ export default function CustomerDetail() {
         ))}
       </div>
 
+      {activeTab==='Overview'&&events.some(e=>e.customerId===id&&e.attachments?.length)&&<button className="btn-secondary" onClick={()=>setActiveTab('Activity')}>View saved inquiry photos</button>}
+      <Profile key={id} id={id} customer={customer} services={services}/>
       {activeTab === 'Overview' && (
         <section className="bg-zinc-900 rounded-2xl border border-zinc-800 p-5 space-y-4">
           <div className="flex items-center justify-between">
@@ -237,7 +248,7 @@ export default function CustomerDetail() {
         </section>
       )}
 
-      {activeTab === 'Activity' && <ActivityList events={events} />}
+      {activeTab === 'Activity' && <ActivityList events={events.filter(e=>e.customerId===id).sort((a,b)=>Number(b.id===request)-Number(a.id===request))} request={request} />}
       {activeTab === 'Services' && <ServiceList services={services} navigate={navigate} customerId={id} />}
       {activeTab === 'Invoices' && <InvoiceList invoices={invoices} />}
       {activeTab === 'Referrals' && <SimpleList title={`Referrals (${referrals.length})`} items={referrals} empty="No referrals yet." />}
@@ -261,12 +272,18 @@ export default function CustomerDetail() {
   )
 }
 
-function ActivityList({ events }) {
+function ActivityList({ events,request }) {
+  const navigate=useNavigate()
+  function navigateToVisit(event,guesses){
+    navigate('/field?customer='+encodeURIComponent(event.customerId),{state:{id:event.customerId,eventId:event.id,guesses}})
+  }
   return (
     <section className="bg-zinc-900 rounded-2xl border border-zinc-800 p-5 space-y-3">
       <h2 className="text-lg font-semibold text-white">Website &amp; CRM Activity ({events.length})</h2>
       {events.length === 0 ? <p className="text-zinc-500 text-sm">No website activity yet.</p> : events.map(event => {
         const details = event.details || {}
+        const guesses=event.attachments?.length?(event.draftKnives||inventory(details)):[]
+        const focused=event.id===request
         const summary = details.requestSummary || details.notes || details.feedback || details.customerMessage || ''
         const campaign = event.attribution?.utm_campaign || event.attribution?.utm_source || ''
         return (
@@ -276,9 +293,11 @@ function ActivityList({ events }) {
               <p className="text-zinc-500 text-xs">{dateLabel(event.createdAt)}</p>
             </div>
             <p className="text-zinc-400 text-sm">{event.serviceType || 'General'} · {event.source || 'Unknown source'}</p>
+            {focused&&<p className="text-cyan-300">Selected request</p>}
+            {guesses.length>0&&<div className="space-y-2"><p className="text-cyan-300">Photo inventory · preliminary</p>{guesses.map((k,i)=><p key={i}>{i+1}. {k.label} · {k.specs} · {k.observation}</p>)}<button className="btn-primary" onClick={()=>navigateToVisit(event,guesses)}>Use {guesses.length} draft knife notes</button></div>}
             {summary && <p className="text-zinc-300 text-sm whitespace-pre-wrap line-clamp-4">{String(summary)}</p>}
             {details.assistantReply && <details className="mt-2 text-sm text-zinc-300"><summary className="cursor-pointer text-orange-400">Assistant assessment</summary><p className="whitespace-pre-wrap mt-2">{details.assistantReply}</p></details>}
-            {Array.isArray(event.attachments) && event.attachments.length > 0 && <div className="mt-3 space-y-2"><p className="text-sm font-medium text-white">{event.attachments.length} customer photo(s)</p><div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{event.attachments.map(photo => <WebsitePhoto key={photo.id} eventId={event.id} photo={photo} />)}</div></div>}
+            {Array.isArray(event.attachments) && event.attachments.length > 0 && <div className="mt-3 space-y-2"><p className="text-sm font-medium text-white">{event.attachments.length} customer photo(s)</p><div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{event.attachments.map(photo => <WebsitePhoto auto={focused} key={event.id+photo.id} eventId={event.id} photo={photo} />)}</div></div>}
             {!event.attachments?.length && Array.isArray(details.photos) && details.photos.length > 0 && <p className="text-zinc-500 text-xs mt-2">{details.photos.length} photo(s) referenced; original files were not saved.</p>}
             {campaign && <p className="text-cyan-300 text-xs">Attribution: {campaign}</p>}
           </article>

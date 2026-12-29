@@ -1,3 +1,5 @@
+import {notifyDevices} from '../server/lead-push.mjs'
+import {inventory} from '../src/lib/requests.mjs'
 import { applicationDefault, getApps, initializeApp } from 'firebase-admin/app'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
 import { getVercelOidcToken, verifyVercelOidcToken } from '@vercel/oidc'
@@ -41,6 +43,7 @@ export function formatLeadEmail(body, customerId) {
       'Source': body.source,
       'Service': body.serviceType,
       'CRM customer ID': customerId,
+      'Open saved request': 'https://mkggrowthengine.vercel.app/customer/'+encodeURIComponent(customerId)+'?request='+encodeURIComponent(body.eventId),
       'Event ID': body.eventId,
     }],
     ['Contact', contact],
@@ -185,7 +188,7 @@ export async function findCustomer(db, phone, email, sessionId) {
   return null
 }
 
-export function createWebsiteIntakeHandler({ getDatabase = database, verifyToken = verifyVercelOidcToken, notify = sendLeadNotification } = {}) {
+export function createWebsiteIntakeHandler({ getDatabase = database, verifyToken = verifyVercelOidcToken, push = notifyDevices, notify = sendLeadNotification } = {}) {
 return async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
@@ -246,7 +249,9 @@ return async function handler(req, res) {
       updatedAt: FieldValue.serverTimestamp(),
     }
     const isChat = body.eventType === 'chat_turn'
-    const shouldAlert = !isChat || body.details?.ownerReviewRequired === true
+    const shouldAlert = !isChat || body.details?.ownerReviewRequired === true || attachments.length>0
+    const isRequest=shouldAlert&&body.eventType!=='review_submission'
+    const draftKnives=attachments.length?inventory(body.details):[]
     const isCommercial = body.eventType === 'form_submission' && (
       body.serviceType === 'restaurant' || body.serviceType === 'corporate_culinary_experience' || String(body.source || '').startsWith('public_book_restaurant')
     )
@@ -265,7 +270,7 @@ return async function handler(req, res) {
     }
     const alertRef = db.collection('leadAlerts').doc(`${body.eventId}:alert`)
 
-    await db.runTransaction(async transaction => {
+    const saved=await db.runTransaction(async transaction => {
       const existingEvent = await transaction.get(eventRef)
       if (existingEvent.exists) return
       transaction.set(customerRef, {
@@ -280,7 +285,7 @@ return async function handler(req, res) {
         customerId: customerRef.id,
         contact,
         details: body.details || {},
-        attachments,
+        attachments,draftKnives,
         attribution: body.attribution || {},
         page: body.page || {},
         createdAt: FieldValue.serverTimestamp(),
@@ -311,12 +316,14 @@ return async function handler(req, res) {
         } : {}),
       }, { merge: true })
       if (shouldAlert) transaction.create(alertRef, {
-        alertType: 'website_lead', status: 'new', customerId: customerRef.id,
+        popupVersion:isRequest?1:0,photoCount:attachments.length,alertType: 'website_lead', status: 'new', customerId: customerRef.id,
         eventId: body.eventId, eventType: body.eventType, source: body.source,
         serviceType: body.serviceType || '', notificationStatus: 'pending', createdAt: FieldValue.serverTimestamp(),
       })
+      return true
     })
-
+    if(!saved)return res.status(200).json({saved:true,duplicate:true,savedPhotos:attachments.length})
+    if(isRequest)try{await push(db,customerRef.id,body.eventId,attachments.length)}catch{console.warn('Request saved but device alert unavailable')}
     try {
       const notice = await notify(body, customerRef.id)
       if (shouldAlert) await alertRef.set({
