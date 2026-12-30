@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { addDoc, collection, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore'
 import { db } from '../lib/firebase'
@@ -27,7 +28,7 @@ export default function CommercialAccounts() {
   const [accounts, setAccounts] = useState([])
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
-  const { currentUser } = useAuth()
+  const { currentUser, userRole } = useAuth()
 
   useEffect(() => {
     const q = query(collection(db, COLLECTIONS.COMMERCIAL_ACCOUNTS), orderBy('createdAt', 'desc'))
@@ -85,6 +86,7 @@ export default function CommercialAccounts() {
     <div className="p-6 space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-orange-400">Commercial Accounts</h1>
+        {['owner','admin'].includes(userRole) && <Link to="/partnerships"  className="text-cyan-300 underline">Open partnership map</Link>}
         <p className="text-zinc-400 text-sm mt-1">B2B pipeline for Sharp After Dark, chef partners, hospitality, and recurring accounts.</p>
       </div>
 
@@ -140,7 +142,7 @@ export default function CommercialAccounts() {
             <tbody>
               {accounts.map(account => (
                 <tr key={account.id} className="border-t border-zinc-800 text-zinc-300">
-                  <td className="p-3 font-medium text-white">{account.businessName}</td>
+                  <td className="p-3 font-medium text-white">{account.partnershipKey && ['owner','admin'].includes(userRole) ? <Link className="text-cyan-300 underline" to={'/partnerships?site='+encodeURIComponent(account.partnershipKey)}>{account.businessName}</Link> : account.businessName}</td>
                   <td className="p-3">{account.accountType}</td>
                   <td className="p-3">{account.accountStatus}</td>
                   <td className="p-3">{account.trustStage}</td>

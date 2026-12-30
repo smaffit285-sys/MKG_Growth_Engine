@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   BookOpenCheck,
   Building2,
+  MapPinned,
   ChevronDown,
   CircleUserRound,
   Clock3,
@@ -41,6 +42,7 @@ const NAV_GROUPS = [
       { path: '/customers', label: 'Customers', icon: UsersRound },
       { path: '/invoices', label: 'Invoices', icon: ReceiptText },
       { path: '/gift-cards', label: 'Gift cards', icon: Gift },
+      { path: '/partnerships', label: 'Partnership map', icon: MapPinned },
       { path: '/commercial', label: 'Commercial', icon: Building2 },
       { path: '/catalog', label: 'Catalogue', icon: PackageSearch },
       { path: '/faq', label: 'FAQs', icon: CircleHelp },
@@ -90,7 +92,7 @@ function NavItem({ item, active, onNavigate }) {
 export default function Layout({ children }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { currentUser, logout } = useAuth()
+  const { currentUser, logout, userRole } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [improveOpen, setImproveOpen] = useState(false)
 
@@ -141,7 +143,7 @@ export default function Layout({ children }) {
                     <span>{group.label}</span><ChevronDown size={16} className={visible ? 'rotate-180' : ''} />
                   </button>
                 ) : <p className="nav-group-label">{group.label}</p>}
-                {visible && <div className="nav-list">{group.items.map(item => (
+                {visible && <div className="nav-list">{group.items.filter(item => item.path !== '/partnerships' || ['owner', 'admin'].includes(userRole)).map(item => (
                   <NavItem key={item.path} item={item} active={location.pathname === item.path} onNavigate={() => setMobileOpen(false)} />
                 ))}</div>}
               </section>

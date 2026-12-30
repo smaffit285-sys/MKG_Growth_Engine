@@ -19,7 +19,7 @@ export default function Login() {
     setLoading(true)
     try {
       await login(email, password)
-      navigate(dest?.startsWith('/customer/')?dest:'/dashboard',{replace:true})
+      navigate((dest?.startsWith('/customer/') || /^\/partnerships(?:\?|$)/.test(dest))?dest:'/dashboard',{replace:true})
     } catch {
       setError('Invalid email or password.')
     } finally {

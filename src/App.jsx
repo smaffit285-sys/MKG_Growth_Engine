@@ -14,6 +14,7 @@ const ProductOffer = lazy(() => import('./pages/ProductOffer'))
 const ServiceDesk = lazy(() => import('./pages/ServiceDesk'))
 const Customers = lazy(() => import('./pages/Customers'))
 const CustomerDetail = lazy(() => import('./pages/CustomerDetail'))
+const Partnerships = lazy(() => import('./pages/Partnerships'))
 const CommercialAccounts = lazy(() => import('./pages/CommercialAccounts'))
 const Timeline = lazy(() => import('./pages/Timeline'))
 const SharpeningSessions = lazy(() => import('./pages/SharpeningSessions'))
@@ -62,6 +63,7 @@ export default function App() {
       <Route path="/services/new" element={<ProtectedLayout><ServiceDesk /></ProtectedLayout>} />
       <Route path="/customers" element={<ProtectedLayout><Customers /></ProtectedLayout>} />
       <Route path="/customer/:id" element={<ProtectedLayout><CustomerDetail /></ProtectedLayout>} />
+      <Route path="/partnerships" element={<ProtectedLayout><Partnerships /></ProtectedLayout>} />
       <Route path="/commercial" element={<ProtectedLayout><CommercialAccounts /></ProtectedLayout>} />
       <Route path="/timeline" element={<ProtectedLayout><Timeline /></ProtectedLayout>} />
       <Route path="/sessions" element={<ProtectedLayout><SharpeningSessions /></ProtectedLayout>} />
